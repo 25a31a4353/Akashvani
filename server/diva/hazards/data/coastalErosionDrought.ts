@@ -115,6 +115,56 @@ export const ACTIVE_EROSION_CORRIDORS: RiverbankErosionCorridor[] = [
     criticalBufferMeters: 500,
     coordinates: [[86.5, 25.4], [86.7, 25.48], [86.9, 25.55], [87.1, 25.62]],
   },
+  // 5. Ghaghara Riverbank Erosion Reach (Uttar Pradesh)
+  {
+    id: "ERO-UP-BALLIA",
+    riverSystem: "Ghaghara",
+    stateCode: "UP",
+    district: "Ballia",
+    segmentName: "Bairia–Majhi Ghaghara Active Scouring Reach",
+    criticalBufferMeters: 500,
+    coordinates: [[84.38, 25.74], [84.44, 25.76], [84.50, 25.78]],
+  },
+  // 6. Uppada–Kakinada Coastal Erosion Reach (Andhra Pradesh, NCCR)
+  {
+    id: "ERO-AP-UPPADA",
+    riverSystem: "Bay of Bengal Shoreline",
+    stateCode: "AP",
+    district: "Kakinada",
+    segmentName: "Uppada High-Erosion Coastal Segment (NCCR)",
+    criticalBufferMeters: 500,
+    coordinates: [[82.32, 17.06], [82.34, 17.09], [82.36, 17.12]],
+  },
+  // 7. Pentakata–Konark Coastal Erosion Reach (Odisha, NCCR)
+  {
+    id: "ERO-OD-PENTAKATA",
+    riverSystem: "Bay of Bengal Shoreline",
+    stateCode: "OD",
+    district: "Puri",
+    segmentName: "Pentakata–Ramachandi High-Erosion Shoreline (NCCR)",
+    criticalBufferMeters: 400,
+    coordinates: [[85.855, 19.798], [85.875, 19.812], [85.905, 19.826]],
+  },
+  // 8. Chellanam Coastal Erosion Reach (Kerala, NCCR)
+  {
+    id: "ERO-KL-CHELLANAM",
+    riverSystem: "Arabian Sea Shoreline",
+    stateCode: "KL",
+    district: "Ernakulam",
+    segmentName: "Chellanam–Fort Kochi High-Erosion Shoreline (NCCR)",
+    criticalBufferMeters: 400,
+    coordinates: [[76.268, 9.780], [76.265, 9.820], [76.258, 9.865]],
+  },
+  // 9. Ennore–Pulicat Coastal Erosion Reach (Tamil Nadu, NCCR)
+  {
+    id: "ERO-TN-ENNORE",
+    riverSystem: "Bay of Bengal Shoreline",
+    stateCode: "TN",
+    district: "Chennai",
+    segmentName: "Ennore–Tiruvottiyur Coastal Erosion Cell (NCCR)",
+    criticalBufferMeters: 400,
+    coordinates: [[80.312, 13.155], [80.324, 13.190], [80.335, 13.225]],
+  },
 ];
 
 /**
@@ -141,6 +191,18 @@ export const IMD_HEATWAVE_PRONE_DISTRICTS: Record<string, { daysAbove40C: number
   // Bihar
   patna: { daysAbove40C: 32, tier: "HIGH" },
   gaya: { daysAbove40C: 42, tier: "HIGH" },
+  // Odisha
+  balangir: { daysAbove40C: 46, tier: "HIGH" },
+  puri: { daysAbove40C: 18, tier: "MODERATE" },
+  // Chhattisgarh
+  raipur: { daysAbove40C: 44, tier: "HIGH" },
+  bilaspur: { daysAbove40C: 42, tier: "HIGH" },
+  // Jharkhand
+  ranchi: { daysAbove40C: 26, tier: "MODERATE" },
+  palamu: { daysAbove40C: 41, tier: "HIGH" },
+  // Tamil Nadu
+  vellore: { daysAbove40C: 34, tier: "HIGH" },
+  chennai: { daysAbove40C: 21, tier: "MODERATE" },
 };
 
 /**
@@ -178,6 +240,16 @@ export const DST_DISTRICT_VULNERABILITY: Record<string, { score: number; tier: "
   // Kerala
   wayanad: { score: 0.65, tier: "MODERATE" },
   idukki: { score: 0.63, tier: "MODERATE" },
+  // Maharashtra
+  sangli: { score: 0.59, tier: "MODERATE" },
+  pune: { score: 0.49, tier: "LOW" },
+  raigad: { score: 0.64, tier: "MODERATE" },
+  // Mizoram
+  aizawl: { score: 0.67, tier: "HIGH" },
+  lunglei: { score: 0.65, tier: "MODERATE" },
+  // Uttar Pradesh
+  gorakhpur: { score: 0.71, tier: "HIGH" },
+  ballia: { score: 0.69, tier: "HIGH" },
 };
 
 function haversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -339,7 +411,7 @@ export function resolveDroughtExposure(
   if (dstMatch) {
     evidence.push(`DST National Climate Vulnerability Framework Score: ${dstMatch.score} (${dstMatch.tier} socio-ecological vulnerability)`);
   } else {
-    evidence.push("Regional baseline DST vulnerability index applied");
+    evidence.push("DST district-level climate vulnerability index unavailable at this spatial resolution");
   }
 
   const score = dstMatch ? dstMatch.score : null;

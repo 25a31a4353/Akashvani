@@ -87,6 +87,13 @@ export const ISRO_DISTRICT_RANKINGS: Record<string, DistrictLandslideProfile> = 
   dindigul: { district: "Dindigul", stateCode: "TN", rank: 37, susceptibilityTier: "HIGH", landslideDensityPerSqKm: 0.76, exposureIndex: 65 },
   coimbatore: { district: "Coimbatore", stateCode: "TN", rank: 50, susceptibilityTier: "MODERATE", landslideDensityPerSqKm: 0.48, exposureIndex: 51 },
   theni: { district: "Theni", stateCode: "TN", rank: 55, susceptibilityTier: "MODERATE", landslideDensityPerSqKm: 0.42, exposureIndex: 47 },
+
+  // Andhra Pradesh (Eastern Ghats / Araku Valley)
+  "alluri sitharama raju": { district: "Alluri Sitharama Raju", stateCode: "AP", rank: 64, susceptibilityTier: "MODERATE", landslideDensityPerSqKm: 0.34, exposureIndex: 42 },
+
+  // Odisha (Eastern Ghats — Gajapati / Koraput)
+  gajapati: { district: "Gajapati", stateCode: "OD", rank: 61, susceptibilityTier: "MODERATE", landslideDensityPerSqKm: 0.36, exposureIndex: 44 },
+  koraput: { district: "Koraput", stateCode: "OD", rank: 72, susceptibilityTier: "MODERATE", landslideDensityPerSqKm: 0.28, exposureIndex: 38 },
 };
 
 /**

@@ -208,9 +208,19 @@ function selectBestCandidate(facilities: EvacuationFacility[]): {
 } {
   const unsuitable = facilities.filter((f) => f.relocationSuitability === "UNSUITABLE");
 
+  const roleRank = (role: FacilityRole) =>
+    role === "EMERGENCY_SHELTER" ? 4 :
+    role === "RELIEF_CENTRE" ? 3 :
+    role === "SCHOOL_EVACUATION_SUPPORT" ? 2 :
+    role === "COMMUNITY_FACILITY" ? 1 : 0;
+
   const preferredCandidates = facilities
     .filter(isFacilityPreferredEligible)
-    .sort((a, b) => a.straightLineDistanceKm - b.straightLineDistanceKm);
+    .sort((a, b) => {
+      const rDiff = roleRank(b.facilityRole) - roleRank(a.facilityRole);
+      if (rDiff !== 0) return rDiff;
+      return a.straightLineDistanceKm - b.straightLineDistanceKm;
+    });
 
   const conditionalCandidates = facilities
     .filter(
@@ -218,7 +228,11 @@ function selectBestCandidate(facilities: EvacuationFacility[]): {
         f.relocationSuitability === "CONDITIONAL" &&
         isFacilityRelocationEligible(f)
     )
-    .sort((a, b) => a.straightLineDistanceKm - b.straightLineDistanceKm);
+    .sort((a, b) => {
+      const rDiff = roleRank(b.facilityRole) - roleRank(a.facilityRole);
+      if (rDiff !== 0) return rDiff;
+      return a.straightLineDistanceKm - b.straightLineDistanceKm;
+    });
 
   if (preferredCandidates.length > 0) {
     return {

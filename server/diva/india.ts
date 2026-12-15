@@ -502,6 +502,13 @@ export async function getIndiaLocationContext(location: IndiaLocation): Promise<
     categories: coverageCategories,
   };
 
+  // Also resolve curated/Overpass evacuation facilities in parallel so decision pipeline uses live facilities
+  const facilityLookup = await resolveWithin(
+    discoverFacilities(finalLocation.latitude, finalLocation.longitude, 35, stateConfig?.code),
+    4_000,
+    { facilities: [], source: "UNAVAILABLE", fromCache: false }
+  );
+
   const decision = await computeCanonicalDecision({
     location: finalLocation,
     environment,
@@ -510,7 +517,27 @@ export async function getIndiaLocationContext(location: IndiaLocation): Promise<
     geology,
     hazardProfile,
     evidenceCoverage,
+    facilities: facilityLookup.facilities,
   });
+
+  // Update evidenceCoverage dynamically from actual pipeline outcomes (capacity & road routing)
+  const capCat = evidenceCoverage.categories.find(c => c.id === "facility-capacity");
+  if (capCat) {
+    capCat.available = decision.capacityAssessment.capacityVerified;
+    capCat.status = decision.capacityAssessment.capacityVerified ? "AVAILABLE" : "UNAVAILABLE";
+    capCat.details = decision.capacityAssessment.notes;
+  }
+  const routeCat = evidenceCoverage.categories.find(c => c.id === "road-routing");
+  if (routeCat) {
+    const isGreen = decision.hazardAssessment.tier === "GREEN";
+    routeCat.available = isGreen || decision.routingAssessment.isRoadRoute;
+    routeCat.status = isGreen ? "AVAILABLE" : decision.routingAssessment.isRoadRoute ? "LIVE" : "UNAVAILABLE";
+    routeCat.details = decision.routingAssessment.sourceNote;
+  }
+  evidenceCoverage.availableCount = evidenceCoverage.categories.filter(c => c.available).length;
+  evidenceCoverage.coverageRatio = Number((evidenceCoverage.availableCount / evidenceCoverage.totalCount).toFixed(2));
+  evidenceCoverage.label = `${evidenceCoverage.availableCount} / ${evidenceCoverage.totalCount} evidence categories available`;
+  decision.evidenceCoverage = evidenceCoverage;
 
   return {
     location: finalLocation,

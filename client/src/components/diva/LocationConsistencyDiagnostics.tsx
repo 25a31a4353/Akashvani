@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from "react";
 import type { IndiaLocationContext, IndiaLocation } from "@shared/india";
-import { buildLocationSignature } from "../../../../server/diva/locationSignature";
 import { Activity, CheckCircle2, AlertTriangle, XCircle, Info, ChevronDown, ChevronUp } from "lucide-react";
+
+function buildLocationSignature(loc: IndiaLocation): string {
+  const state = loc.address?.state || "";
+  const district = loc.address?.district || loc.address?.city || "";
+  const locationId = loc.id || loc.name || "";
+  return `${state.trim().toLowerCase()}::${district.trim().toLowerCase()}::${locationId.trim().toLowerCase()}::${Number(loc.latitude).toFixed(4)}::${Number(loc.longitude).toFixed(4)}`;
+}
 import { cn } from "@/lib/utils";
 
 export type DiagnosticStatus = "AVAILABLE" | "UNAVAILABLE" | "ERROR" | "STALE" | "NOT_APPLICABLE";

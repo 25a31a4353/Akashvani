@@ -57,9 +57,11 @@ export function selectSafeHaven(
     f => f.facilityRole !== "HOSPITAL_MEDICAL_SUPPORT"
   );
 
-  // 2. Identify facilities with hazard conflicts (unsuitable because inside hazard zone)
+  // 2. Identify facilities with direct hazard conflicts (unsuitable because inside critical hazard footprint)
   const facilitiesWithHazardConflict = nonHospitalFacilities.filter(
-    f => f.relocationSuitability === "UNSUITABLE" || f.facilityHazardTier === "RED"
+    f =>
+      f.relocationSuitability === "UNSUITABLE" ||
+      (f.facilityHazardTier === "RED" && f.relocationSuitability !== "CONDITIONAL" && f.relocationSuitability !== "PREFERRED")
   );
 
   // 3. Partition into PREFERRED candidates vs CONDITIONAL fallbacks
@@ -72,40 +74,44 @@ export function selectSafeHaven(
 
   const conditionalAlternatives = nonHospitalFacilities.filter(
     f =>
+      f.relocationSuitability !== "UNSUITABLE" &&
       (f.relocationSuitability === "CONDITIONAL" ||
-        RELOCATION_CONDITIONAL_ROLES.includes(f.facilityRole)) &&
-      f.facilityHazardTier !== "RED" &&
-      f.relocationSuitability !== "UNSUITABLE"
+        (RELOCATION_CONDITIONAL_ROLES.includes(f.facilityRole) && f.facilityHazardTier !== "RED"))
   );
 
-  // 4. Deterministic sorting with multi-criteria tie-breaking (Section 43)
+  // 4. Deterministic sorting with strict role hierarchy (Section 43 / PS191)
+  // Priority: EMERGENCY_SHELTER > RELIEF_CENTRE > SCHOOL_EVACUATION_SUPPORT > COMMUNITY_FACILITY
   const sortCandidates = (a: EvacuationFacility, b: EvacuationFacility): number => {
     // 1. Safety status: PREFERRED over CONDITIONAL
     const suitScore = (s: RelocationSuitability) => s === "PREFERRED" ? 2 : s === "CONDITIONAL" ? 1 : 0;
     const suitDiff = suitScore(b.relocationSuitability) - suitScore(a.relocationSuitability);
     if (suitDiff !== 0) return suitDiff;
 
-    // 2. Verified capacity: higher capacity first
+    // 2. Facility role: EMERGENCY_SHELTER > RELIEF_CENTRE > SCHOOL_EVACUATION_SUPPORT > COMMUNITY_FACILITY
+    const roleScore = (r: string) =>
+      r === "EMERGENCY_SHELTER" ? 4 :
+      r === "RELIEF_CENTRE" ? 3 :
+      r === "SCHOOL_EVACUATION_SUPPORT" ? 2 :
+      r === "COMMUNITY_FACILITY" ? 1 : 0;
+    const roleDiff = roleScore(b.facilityRole) - roleScore(a.facilityRole);
+    if (roleDiff !== 0) return roleDiff;
+
+    // 3. Verified capacity: higher capacity first
     const capA = a.capacity ?? 0;
     const capB = b.capacity ?? 0;
     if (capA !== capB) return capB - capA;
 
-    // 3. Travel time: lower travel time first (if routing available)
+    // 4. Travel time: lower travel time first (if routing available)
     if (a.estimatedTravelTimeMinutes != null && b.estimatedTravelTimeMinutes != null) {
       if (a.estimatedTravelTimeMinutes !== b.estimatedTravelTimeMinutes) {
         return a.estimatedTravelTimeMinutes - b.estimatedTravelTimeMinutes;
       }
     }
 
-    // 4. Road / straight-line distance: closer first
+    // 5. Road / straight-line distance: closer first
     const distA = a.routeDistanceKm ?? a.straightLineDistanceKm;
     const distB = b.routeDistanceKm ?? b.straightLineDistanceKm;
     if (distA !== distB) return distA - distB;
-
-    // 5. Facility role: EMERGENCY_SHELTER over RELIEF_CENTRE over SCHOOL
-    const roleScore = (r: string) => r === "EMERGENCY_SHELTER" ? 3 : r === "RELIEF_CENTRE" ? 2 : 1;
-    const roleDiff = roleScore(b.facilityRole) - roleScore(a.facilityRole);
-    if (roleDiff !== 0) return roleDiff;
 
     // 6. Stable facility ID tie-breaker
     return a.facilityId.localeCompare(b.facilityId);

@@ -61,6 +61,7 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
 
   // Canonical ResQ Decision references (Phase 2 & 16 Invariant)
   const canonicalDecision = selectedContext?.decision;
+  const isGreenBaseline = canonicalDecision?.hazardAssessment?.tier === "GREEN";
   const canonicalOriginMarker = canonicalDecision?.mapState?.originMarker;
   const canonicalDestinationMarker = canonicalDecision?.mapState?.destinationMarker;
   const canonicalRouteData = canonicalDecision?.mapState?.route;
@@ -160,14 +161,16 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
     ? relocationQuery.data
     : null;
 
-  const destinationCandidate = canonicalDestination ?? relRec?.bestCandidate ?? (relRec?.conditionalAlternatives ?? []).find((f: any) => f.latitude != null && f.longitude != null) ?? (relRec?.nearestFacilities ?? []).find((f: any) => f.relocationSuitability !== "UNSUITABLE" && f.facilityRole !== "HOSPITAL_MEDICAL_SUPPORT" && f.latitude != null && f.longitude != null) ?? (matchedCorridor ? {
-    name: matchedCorridor.destName,
-    facilityRole: "RELIEF_CENTRE",
-    relocationSuitability: "PREFERRED",
-    latitude: matchedCorridor.coordinates[matchedCorridor.coordinates.length - 1][1],
-    longitude: matchedCorridor.coordinates[matchedCorridor.coordinates.length - 1][0],
-    capacity: null,
-  } : null);
+  const destinationCandidate = isGreenBaseline
+    ? null
+    : (canonicalDestination ?? relRec?.bestCandidate ?? (relRec?.conditionalAlternatives ?? []).find((f: any) => f.latitude != null && f.longitude != null) ?? (relRec?.nearestFacilities ?? []).find((f: any) => f.relocationSuitability !== "UNSUITABLE" && f.facilityRole !== "HOSPITAL_MEDICAL_SUPPORT" && f.latitude != null && f.longitude != null) ?? (matchedCorridor ? {
+        name: matchedCorridor.destName,
+        facilityRole: "RELIEF_CENTRE",
+        relocationSuitability: "PREFERRED",
+        latitude: matchedCorridor.coordinates[matchedCorridor.coordinates.length - 1][1],
+        longitude: matchedCorridor.coordinates[matchedCorridor.coordinates.length - 1][0],
+        capacity: null,
+      } : null));
 
   const dstLat = destinationCandidate?.latitude ?? 0;
   const dstLon = destinationCandidate?.longitude ?? 0;
@@ -246,7 +249,7 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
   const commandLayers: Record<string, boolean> = { ...layers, routes: true, redZones: true, liveRadar: Boolean(layers.liveRadar) };
 
   // Direct geometric planning corridor when OSRM route is unavailable but origin + destination exist within local perimeter.
-  const planningCorridorFallback = !verifiedRoadRoute && isCandidateNearby && selectedVulnerableHabitation && destinationCandidate &&
+  const planningCorridorFallback = !isGreenBaseline && !verifiedRoadRoute && isCandidateNearby && selectedVulnerableHabitation && destinationCandidate &&
     selectedVulnerableHabitation.latitude != null && destinationCandidate.latitude != null ? {
       coordinates: [
         [origLon, origLat],

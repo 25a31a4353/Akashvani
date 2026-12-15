@@ -171,11 +171,20 @@ function applyLayers(map: MapLibreMap, layers: MapLayerState, opacity: number, b
   });
   if (map.getLayer("satellite")) {
     map.setLayoutProperty("satellite", "visibility", "visible");
-    map.setPaintProperty("satellite", "raster-saturation", 0.08);
-    map.setPaintProperty("satellite", "raster-contrast", 0.05);
-    map.setPaintProperty("satellite", "raster-opacity", 1.0);
+    if (baseStyle === "terrain") {
+      map.setPaintProperty("satellite", "raster-saturation", 0.15);
+      map.setPaintProperty("satellite", "raster-contrast", 0.12);
+      map.setPaintProperty("satellite", "raster-opacity", 0.92);
+    } else {
+      map.setPaintProperty("satellite", "raster-saturation", -0.18);
+      map.setPaintProperty("satellite", "raster-contrast", 0.02);
+      map.setPaintProperty("satellite", "raster-opacity", 0.88);
+    }
     map.setPaintProperty("satellite", "raster-brightness-max", 1.0);
     map.setPaintProperty("satellite", "raster-brightness-min", 0.0);
+  }
+  if (map.getLayer("national-terrain")) {
+    map.setLayoutProperty("national-terrain", "visibility", Boolean(layers.terrain) || baseStyle === "terrain" ? "visible" : "none");
   }
   if (map.getLayer("osm")) {
     map.setLayoutProperty("osm", "visibility", "none");
@@ -383,6 +392,9 @@ export function DivaMap({
     const active = data?.activeLocation;
     const canonicalDecision = active?.decision;
     const canonicalMapState = canonicalDecision?.mapState;
+    if (canonicalMapState?.riskTier === "GREEN") {
+      return null;
+    }
     if (canonicalMapState?.route && canonicalMapState.route.coordinates && canonicalMapState.route.coordinates.length > 0) {
       return {
         originLabel: canonicalMapState.originMarker?.label ?? active?.location.name ?? "Vulnerable Habitation",
@@ -402,7 +414,7 @@ export function DivaMap({
         routingSource: "OSRM_LIVE_NETWORK" as const,
         routingStatus: canonicalMapState.route.isRoadRoute ? ("AVAILABLE" as const) : ("ROAD_ROUTING_UNAVAILABLE" as const),
         timestamp: canonicalDecision?.decisionTimestamp ?? new Date().toISOString(),
-        classification: (canonicalMapState.riskTier === "GREEN" ? "ORANGE" : canonicalMapState.riskTier) as any,
+        classification: (canonicalMapState.riskTier === "UNKNOWN" ? "ORANGE" : canonicalMapState.riskTier) as any,
         hazardType: canonicalMapState.primaryHazard,
         safeRole: canonicalMapState.destinationMarker?.role ?? "Safe Relocation Facility",
         capacity: canonicalMapState.destinationMarker?.capacity ?? null,
@@ -868,7 +880,14 @@ export function DivaMap({
         type: "symbol",
         source: "relocation-origin",
         layout: {
-          "text-field": ["concat", "📍 RED ZONE ORIGIN\n", ["get", "name"], "\n[", ["get", "exposureLevel"], " EXPOSURE]"],
+          "text-field": [
+            "concat",
+            ["case", ["==", ["get", "exposureLevel"], "ORANGE"], "📍 ORANGE ZONE ORIGIN\n", "📍 RED ZONE ORIGIN\n"],
+            ["get", "name"],
+            "\n[",
+            ["get", "exposureLevel"],
+            " EXPOSURE]"
+          ],
           "text-size": 11,
           "text-offset": [0, -2.0],
           "text-anchor": "bottom",
@@ -1640,7 +1659,7 @@ export function DivaMap({
         )}
       </div>
 
-      {data?.nationwide ? <IndiaOverviewProvenance sources={data.nationwide.sources} statuses={data.nationwide.statuses} updatedAt={data.nationwide.updatedAt} /> : <div className="pointer-events-none absolute bottom-14 right-4 z-10 hidden items-center gap-1.5 rounded-lg bg-white/90 px-2 py-1 text-[10px] text-[#547080] lg:flex"><LocateFixed className="h-3 w-3" /> Coordinates WGS84</div>}
+      {data?.nationwide ? <IndiaOverviewProvenance sources={data.nationwide.sources} statuses={data.nationwide.statuses} updatedAt={data.nationwide.updatedAt} locationContext={data.activeLocation} /> : <div className="pointer-events-none absolute bottom-14 right-4 z-10 hidden items-center gap-1.5 rounded-lg bg-white/90 px-2 py-1 text-[10px] text-[#547080] lg:flex"><LocateFixed className="h-3 w-3" /> Coordinates WGS84</div>}
     </div>
   );
 }

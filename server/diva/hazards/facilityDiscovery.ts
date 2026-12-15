@@ -421,6 +421,45 @@ const CURATED_BASELINE: BaselineFacility[] = [
   { id: "OSM-KL-IDK-S1", name: "Government Higher Secondary School Munnar", role: "SCHOOL_EVACUATION_SUPPORT", lat: 10.0889, lon: 77.0595, stateCode: "KL" },
   { id: "OSM-KL-IDK-R1", name: "Munnar Town Panchayat Community Hall (Relief)", role: "COMMUNITY_FACILITY", lat: 10.0892, lon: 77.0599, stateCode: "KL" },
   { id: "OSM-KL-IDK-R2", name: "Idukki District Collectorate Emergency Centre", role: "RELIEF_CENTRE", lat: 9.8516, lon: 76.9660, stateCode: "KL" },
+
+  // Bihar — Khagaria & Patna (Kosi / Ganga floodplains)
+  { id: "OSM-BR-KHA-H1", name: "Sadar Hospital Khagaria", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 25.5024, lon: 86.4730, stateCode: "BR" },
+  { id: "OSM-BR-KHA-R1", name: "Khagaria District Flood Evacuation Shelter", role: "EMERGENCY_SHELTER", lat: 25.5085, lon: 86.4790, stateCode: "BR" },
+  { id: "OSM-BR-KHA-S1", name: "JNKT Inter School Khagaria", role: "SCHOOL_EVACUATION_SUPPORT", lat: 25.5042, lon: 86.4712, stateCode: "BR" },
+  { id: "OSM-BR-PAT-H1", name: "Patna Medical College & Hospital", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 25.6207, lon: 85.1586, stateCode: "BR" },
+  { id: "OSM-BR-PAT-R1", name: "Patna Collectorate Relief & Flood Control Centre", role: "RELIEF_CENTRE", lat: 25.6194, lon: 85.1462, stateCode: "BR" },
+
+  // Karnataka — Kodagu & Bengaluru Urban
+  { id: "OSM-KA-KOD-H1", name: "Kodagu Institute of Medical Sciences Madikeri", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 12.4244, lon: 75.7382, stateCode: "KA" },
+  { id: "OSM-KA-KOD-R1", name: "Madikeri District Disaster Relief Centre", role: "RELIEF_CENTRE", lat: 12.4210, lon: 75.7405, stateCode: "KA" },
+  { id: "OSM-KA-KOD-S1", name: "Government Junior College Madikeri", role: "SCHOOL_EVACUATION_SUPPORT", lat: 12.4230, lon: 75.7358, stateCode: "KA" },
+  { id: "OSM-KA-BEN-H1", name: "Victoria Hospital Bengaluru", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 12.9634, lon: 77.5736, stateCode: "KA" },
+  { id: "OSM-KA-BEN-R1", name: "BBMP Central Emergency Relief Centre Bengaluru", role: "RELIEF_CENTRE", lat: 12.9612, lon: 77.5855, stateCode: "KA" },
+
+  // Mizoram — Aizawl & Lunglei
+  { id: "OSM-MZ-AIZ-H1", name: "Civil Hospital Aizawl", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 23.7307, lon: 92.7173, stateCode: "MZ" },
+  { id: "OSM-MZ-AIZ-R1", name: "Aizawl District Disaster Relief & Shelter Hall", role: "EMERGENCY_SHELTER", lat: 23.7365, lon: 92.7195, stateCode: "MZ" },
+  { id: "OSM-MZ-AIZ-S1", name: "Government Mizo High School Aizawl", role: "SCHOOL_EVACUATION_SUPPORT", lat: 23.7290, lon: 92.7160, stateCode: "MZ" },
+  { id: "OSM-MZ-LUN-R1", name: "Lunglei Deputy Commissioner Relief Centre", role: "RELIEF_CENTRE", lat: 22.8860, lon: 92.7350, stateCode: "MZ" },
+
+  // Uttar Pradesh — Gorakhpur & Ballia
+  { id: "OSM-UP-GOR-H1", name: "BRD Medical College Gorakhpur", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 26.8110, lon: 83.3956, stateCode: "UP" },
+  { id: "OSM-UP-GOR-R1", name: "Gorakhpur Rapti Flood Evacuation Shelter", role: "EMERGENCY_SHELTER", lat: 26.7625, lon: 83.3732, stateCode: "UP" },
+  { id: "OSM-UP-GOR-S1", name: "Jubilee Inter College Gorakhpur", role: "SCHOOL_EVACUATION_SUPPORT", lat: 26.7592, lon: 83.3680, stateCode: "UP" },
+  { id: "OSM-UP-BAL-R1", name: "Ballia District Flood Relief Centre", role: "RELIEF_CENTRE", lat: 25.7604, lon: 84.1487, stateCode: "UP" },
+
+  // Andhra Pradesh — Kakinada, Visakhapatnam & Vijayawada
+  { id: "OSM-AP-EGO-R1", name: "Kakinada Multi-Purpose Cyclone Shelter", role: "EMERGENCY_SHELTER", lat: 16.9680, lon: 82.2480, stateCode: "AP" },
+  { id: "OSM-AP-VIS-H1", name: "King George Hospital Visakhapatnam", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 17.7064, lon: 83.3049, stateCode: "AP" },
+  { id: "OSM-AP-VIS-R1", name: "Visakhapatnam Collectorate Cyclone Relief Centre", role: "EMERGENCY_SHELTER", lat: 17.7115, lon: 83.3156, stateCode: "AP" },
+  { id: "OSM-AP-VIS-S1", name: "Andhra University Relief Campus Visakhapatnam", role: "RELIEF_CENTRE", lat: 17.7292, lon: 83.3212, stateCode: "AP" },
+  { id: "OSM-AP-VIJ-H1", name: "Government General Hospital Vijayawada", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 16.5128, lon: 80.6697, stateCode: "AP" },
+  { id: "OSM-AP-VIJ-R1", name: "Vijayawada Krishna Flood Relief Shelter", role: "EMERGENCY_SHELTER", lat: 16.5190, lon: 80.6305, stateCode: "AP" },
+
+  // Tamil Nadu — Chennai & Nilgiris
+  { id: "OSM-TN-CHE-H1", name: "Rajiv Gandhi Government General Hospital Chennai", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 13.0815, lon: 80.2768, stateCode: "TN" },
+  { id: "OSM-TN-CHE-R1", name: "Chennai Corporation Multi-Purpose Relief Shelter", role: "EMERGENCY_SHELTER", lat: 13.0878, lon: 80.2640, stateCode: "TN" },
+  { id: "OSM-TN-CHE-S1", name: "Presidency College Relief Campus Chennai", role: "RELIEF_CENTRE", lat: 13.0604, lon: 80.2816, stateCode: "TN" },
 ];
 
 function buildFacilityFromBaseline(
@@ -647,11 +686,8 @@ export function discoverFacilitiesSync(
     return regional.slice(0, 10);
   }
 
-  // 3. Global closest fallback
-  return CURATED_BASELINE
-    .map((f) => buildFacilityFromBaseline(f, lat, lon))
-    .sort((a, b) => a.straightLineDistanceKm - b.straightLineDistanceKm)
-    .slice(0, 5);
+  // Never fall back across states to a facility >100 km away
+  return [];
 }
 
 /**

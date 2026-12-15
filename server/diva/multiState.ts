@@ -125,6 +125,18 @@ const RIVER_BASINS: RiverBasinDefinition[] = [
     bounds: [9.5, 75.0, 13.5, 80.0],
   },
   {
+    name: "Palar–Pennaiyar & Tamil Nadu Coastal Basin",
+    states: ["TN", "AP"],
+    majorRivers: [
+      { name: "Palar", lat: 12.82, lon: 79.95 },
+      { name: "Adyar", lat: 13.01, lon: 80.24 },
+      { name: "Cooum", lat: 13.07, lon: 80.27 },
+      { name: "Pennaiyar", lat: 11.95, lon: 79.75 },
+      { name: "Vaigai", lat: 9.92, lon: 78.12 },
+    ],
+    bounds: [8.0, 77.0, 13.6, 80.5],
+  },
+  {
     name: "Mahanadi Basin",
     states: ["CT", "OD", "JH", "MH"],
     majorRivers: [

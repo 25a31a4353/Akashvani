@@ -59,48 +59,57 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 // ── Curated Baseline Safe Havens across Key Target States ────────────────────
 export const CURATED_SAFE_HAVENS: SafeHaven[] = [
   // Assam — Dibrugarh & Dhemaji
-  { id: "SH-AS-DIB-1", name: "Dikom Multi-Purpose Relief Shelter", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 27.4985, lon: 95.0820, capacity: 2500, capacityStatus: "ESTIMATED_REGISTRY", district: "Dibrugarh", stateCode: "AS", source: "ASDMA_SHELTER_REGISTRY" },
-  { id: "SH-AS-DIB-2", name: "Chabua Central Evacuation Shelter", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 27.4842, lon: 95.1782, capacity: 3200, capacityStatus: "ESTIMATED_REGISTRY", district: "Dibrugarh", stateCode: "AS", source: "ASDMA_SHELTER_REGISTRY" },
-  { id: "SH-AS-DIB-3", name: "Dibrugarh Town Community Hall", role: "COMMUNITY_FACILITY", suitability: "PREFERRED", lat: 27.4800, lon: 94.9150, capacity: 1800, capacityStatus: "ESTIMATED_REGISTRY", district: "Dibrugarh", stateCode: "AS", source: "ASDMA_SHELTER_REGISTRY" },
-  { id: "SH-AS-DHE-1", name: "Dhemaji Government Higher Secondary School", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "PREFERRED", lat: 27.4799, lon: 94.5847, capacity: 1500, capacityStatus: "ESTIMATED_REGISTRY", district: "Dhemaji", stateCode: "AS", source: "ASDMA_SHELTER_REGISTRY" },
+  { id: "SH-AS-DIB-1", name: "Dikom Multi-Purpose Relief Shelter", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 27.4985, lon: 95.0820, capacity: null, capacityStatus: "UNAVAILABLE", district: "Dibrugarh", stateCode: "AS", source: "ASDMA_SHELTER_REGISTRY" },
+  { id: "SH-AS-DIB-2", name: "Chabua Central Evacuation Shelter", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 27.4842, lon: 95.1782, capacity: null, capacityStatus: "UNAVAILABLE", district: "Dibrugarh", stateCode: "AS", source: "ASDMA_SHELTER_REGISTRY" },
+  { id: "SH-AS-DIB-3", name: "Dibrugarh Town Community Hall", role: "COMMUNITY_FACILITY", suitability: "CONDITIONAL", lat: 27.4800, lon: 94.9150, capacity: null, capacityStatus: "UNAVAILABLE", district: "Dibrugarh", stateCode: "AS", source: "ASDMA_SHELTER_REGISTRY" },
+  { id: "SH-AS-DHE-1", name: "Dhemaji Government Higher Secondary School", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "CONDITIONAL", lat: 27.4799, lon: 94.5847, capacity: null, capacityStatus: "UNAVAILABLE", district: "Dhemaji", stateCode: "AS", source: "ASDMA_SHELTER_REGISTRY" },
 
   // Kerala — Wayanad & Idukki
-  { id: "SH-KL-WAY-1", name: "Meppadi Community Relief Shelter", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 11.5512, lon: 76.1284, capacity: 2200, capacityStatus: "ESTIMATED_REGISTRY", district: "Wayanad", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
-  { id: "SH-KL-WAY-2", name: "Wayanad District Collectorate Relief Centre", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 11.6122, lon: 76.0854, capacity: 3000, capacityStatus: "ESTIMATED_REGISTRY", district: "Wayanad", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
-  { id: "SH-KL-WAY-3", name: "Government Higher Secondary School Kalpetta", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "PREFERRED", lat: 11.6080, lon: 76.0821, capacity: 1600, capacityStatus: "ESTIMATED_REGISTRY", district: "Wayanad", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
-  { id: "SH-KL-IDK-1", name: "Munnar Town Panchayat Community Hall", role: "COMMUNITY_FACILITY", suitability: "PREFERRED", lat: 10.0892, lon: 77.0599, capacity: 1400, capacityStatus: "ESTIMATED_REGISTRY", district: "Idukki", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
-  { id: "SH-KL-IDK-2", name: "Idukki District Collectorate Emergency Centre", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 9.8516, lon: 76.9660, capacity: 2800, capacityStatus: "ESTIMATED_REGISTRY", district: "Idukki", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
+  { id: "SH-KL-WAY-1", name: "Meppadi Community Relief Shelter", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 11.5512, lon: 76.1284, capacity: null, capacityStatus: "UNAVAILABLE", district: "Wayanad", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
+  { id: "SH-KL-WAY-2", name: "Wayanad District Collectorate Relief Centre", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 11.6122, lon: 76.0854, capacity: null, capacityStatus: "UNAVAILABLE", district: "Wayanad", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
+  { id: "SH-KL-WAY-3", name: "Government Higher Secondary School Kalpetta", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "CONDITIONAL", lat: 11.6080, lon: 76.0821, capacity: null, capacityStatus: "UNAVAILABLE", district: "Wayanad", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
+  { id: "SH-KL-IDK-1", name: "Munnar Town Panchayat Community Hall", role: "COMMUNITY_FACILITY", suitability: "CONDITIONAL", lat: 10.0892, lon: 77.0599, capacity: null, capacityStatus: "UNAVAILABLE", district: "Idukki", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
+  { id: "SH-KL-IDK-2", name: "Idukki District Collectorate Emergency Centre", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 9.8516, lon: 76.9660, capacity: null, capacityStatus: "UNAVAILABLE", district: "Idukki", stateCode: "KL", source: "KSDMA_SHELTER_REGISTRY" },
 
   // Uttarakhand — Chamoli / Joshimath
-  { id: "SH-UK-CHA-1", name: "ITBP Base Camp Joshimath (Safe Haven)", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 30.5558, lon: 79.5642, capacity: 2400, capacityStatus: "ESTIMATED_REGISTRY", district: "Chamoli", stateCode: "UK", source: "USDMA_SHELTER_REGISTRY" },
-  { id: "SH-UK-CHA-2", name: "Gopeshwar Central Relief Campus", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 30.4085, lon: 79.3148, capacity: 3500, capacityStatus: "ESTIMATED_REGISTRY", district: "Chamoli", stateCode: "UK", source: "USDMA_SHELTER_REGISTRY" },
-  { id: "SH-UK-CHA-3", name: "Chamoli District Relief Camp Karnaprayag", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 30.2558, lon: 79.2390, capacity: 2000, capacityStatus: "ESTIMATED_REGISTRY", district: "Chamoli", stateCode: "UK", source: "USDMA_SHELTER_REGISTRY" },
+  { id: "SH-UK-CHA-1", name: "ITBP Base Camp Joshimath (Safe Haven)", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 30.5558, lon: 79.5642, capacity: null, capacityStatus: "UNAVAILABLE", district: "Chamoli", stateCode: "UK", source: "USDMA_SHELTER_REGISTRY" },
+  { id: "SH-UK-CHA-2", name: "Gopeshwar Central Relief Campus", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 30.4085, lon: 79.3148, capacity: null, capacityStatus: "UNAVAILABLE", district: "Chamoli", stateCode: "UK", source: "USDMA_SHELTER_REGISTRY" },
+  { id: "SH-UK-CHA-3", name: "Chamoli District Relief Camp Karnaprayag", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 30.2558, lon: 79.2390, capacity: null, capacityStatus: "UNAVAILABLE", district: "Chamoli", stateCode: "UK", source: "USDMA_SHELTER_REGISTRY" },
 
   // Odisha — Puri & Kendrapara
-  { id: "SH-OD-PUR-1", name: "Puri Multi-Purpose Cyclone Shelter (Official)", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 19.7902, lon: 85.8274, capacity: 3000, capacityStatus: "ESTIMATED_REGISTRY", district: "Puri", stateCode: "OD", source: "OSDMA_CYCLONE_SHELTER_REGISTRY" },
-  { id: "SH-OD-PUR-2", name: "Puri Government High School Relief Campus", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "PREFERRED", lat: 19.8108, lon: 85.8317, capacity: 1800, capacityStatus: "ESTIMATED_REGISTRY", district: "Puri", stateCode: "OD", source: "OSDMA_CYCLONE_SHELTER_REGISTRY" },
+  { id: "SH-OD-PUR-1", name: "Puri Multi-Purpose Cyclone Shelter (Official)", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 19.7902, lon: 85.8274, capacity: null, capacityStatus: "UNAVAILABLE", district: "Puri", stateCode: "OD", source: "OSDMA_CYCLONE_SHELTER_REGISTRY" },
+  { id: "SH-OD-PUR-2", name: "Puri Government High School Relief Campus", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "CONDITIONAL", lat: 19.8108, lon: 85.8317, capacity: null, capacityStatus: "UNAVAILABLE", district: "Puri", stateCode: "OD", source: "OSDMA_CYCLONE_SHELTER_REGISTRY" },
 
   // Andhra Pradesh — East Godavari & Krishna
-  { id: "SH-AP-EGD-1", name: "PR Government College Evacuation Campus Kakinada", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "PREFERRED", lat: 16.9530, lon: 82.2415, capacity: 2600, capacityStatus: "ESTIMATED_REGISTRY", district: "East Godavari", stateCode: "AP", source: "APSDMA_SHELTER_REGISTRY" },
-  { id: "SH-AP-EGD-2", name: "East Godavari Central Relief Transit Center", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 16.9800, lon: 82.2600, capacity: 3200, capacityStatus: "ESTIMATED_REGISTRY", district: "East Godavari", stateCode: "AP", source: "APSDMA_SHELTER_REGISTRY" },
+  { id: "SH-AP-EGD-1", name: "PR Government College Evacuation Campus Kakinada", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "CONDITIONAL", lat: 16.9530, lon: 82.2415, capacity: null, capacityStatus: "UNAVAILABLE", district: "East Godavari", stateCode: "AP", source: "APSDMA_SHELTER_REGISTRY" },
+  { id: "SH-AP-EGD-2", name: "East Godavari Central Relief Transit Center", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 16.9800, lon: 82.2600, capacity: null, capacityStatus: "UNAVAILABLE", district: "East Godavari", stateCode: "AP", source: "APSDMA_SHELTER_REGISTRY" },
 
   // Maharashtra — Sangli & Pune
-  { id: "SH-MH-SAN-1", name: "Sangli Central High School & Flood Relief Centre", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "PREFERRED", lat: 16.8560, lon: 74.5720, capacity: 2400, capacityStatus: "ESTIMATED_REGISTRY", district: "Sangli", stateCode: "MH", source: "MAHADMA_SHELTER_REGISTRY" },
+  { id: "SH-MH-SAN-1", name: "Sangli Central High School & Flood Relief Centre", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "CONDITIONAL", lat: 16.8560, lon: 74.5720, capacity: null, capacityStatus: "UNAVAILABLE", district: "Sangli", stateCode: "MH", source: "MAHADMA_SHELTER_REGISTRY" },
 
   // Tamil Nadu — Nilgiris
-  { id: "SH-TN-NIL-1", name: "Nilgiris District Collectorate Relief Shelter", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 11.4110, lon: 76.7010, capacity: 1900, capacityStatus: "ESTIMATED_REGISTRY", district: "Nilgiris", stateCode: "TN", source: "TNDMA_SHELTER_REGISTRY" },
+  { id: "SH-TN-NIL-1", name: "Nilgiris District Collectorate Relief Shelter", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 11.4110, lon: 76.7010, capacity: null, capacityStatus: "UNAVAILABLE", district: "Nilgiris", stateCode: "TN", source: "TNDMA_SHELTER_REGISTRY" },
 
   // Rajasthan — Jodhpur
-  { id: "SH-RJ-JOD-1", name: "Government Senior Secondary School Jodhpur", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "PREFERRED", lat: 26.2730, lon: 73.0210, capacity: 2200, capacityStatus: "ESTIMATED_REGISTRY", district: "Jodhpur", stateCode: "RJ", source: "DMRA_SHELTER_REGISTRY" },
+  { id: "SH-RJ-JOD-1", name: "Government Senior Secondary School Jodhpur", role: "SCHOOL_EVACUATION_SUPPORT", suitability: "CONDITIONAL", lat: 26.2730, lon: 73.0210, capacity: null, capacityStatus: "UNAVAILABLE", district: "Jodhpur", stateCode: "RJ", source: "DMRA_SHELTER_REGISTRY" },
 
   // Chhattisgarh — Raipur
-  { id: "SH-CT-RAI-1", name: "Raipur Central Emergency Evacuation Shelter", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 21.2514, lon: 81.6296, capacity: 2500, capacityStatus: "ESTIMATED_REGISTRY", district: "Raipur", stateCode: "CT", source: "CGSDMA_SHELTER_REGISTRY" },
+  { id: "SH-CT-RAI-1", name: "Raipur Central Emergency Evacuation Shelter", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 21.2514, lon: 81.6296, capacity: null, capacityStatus: "UNAVAILABLE", district: "Raipur", stateCode: "CT", source: "CGSDMA_SHELTER_REGISTRY" },
 
   // Jharkhand — Ranchi
-  { id: "SH-JH-RAN-1", name: "Ranchi District Disaster Relief Campus", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 23.3605, lon: 85.3322, capacity: 2800, capacityStatus: "ESTIMATED_REGISTRY", district: "Ranchi", stateCode: "JH", source: "JSDMA_SHELTER_REGISTRY" },
+  { id: "SH-JH-RAN-1", name: "Ranchi District Disaster Relief Campus", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 23.3605, lon: 85.3322, capacity: null, capacityStatus: "UNAVAILABLE", district: "Ranchi", stateCode: "JH", source: "JSDMA_SHELTER_REGISTRY" },
 
   // Bihar — Khagaria & Patna
-  { id: "SH-BR-KHA-1", name: "Khagaria District Flood Evacuation Shelter", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 25.5030, lon: 86.4750, capacity: 3100, capacityStatus: "ESTIMATED_REGISTRY", district: "Khagaria", stateCode: "BR", source: "BSDMA_SHELTER_REGISTRY" },
+  { id: "SH-BR-KHA-1", name: "Khagaria District Flood Evacuation Shelter", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 25.5030, lon: 86.4750, capacity: null, capacityStatus: "UNAVAILABLE", district: "Khagaria", stateCode: "BR", source: "BSDMA_SHELTER_REGISTRY" },
+
+  // Karnataka — Kodagu
+  { id: "SH-KA-KOD-1", name: "Madikeri District Disaster Relief Centre", role: "RELIEF_CENTRE", suitability: "PREFERRED", lat: 12.4210, lon: 75.7405, capacity: null, capacityStatus: "UNAVAILABLE", district: "Kodagu", stateCode: "KA", source: "KSDMA_KA_SHELTER_REGISTRY" },
+
+  // Mizoram — Aizawl
+  { id: "SH-MZ-AIZ-1", name: "Aizawl District Disaster Relief & Shelter Hall", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 23.7365, lon: 92.7195, capacity: null, capacityStatus: "UNAVAILABLE", district: "Aizawl", stateCode: "MZ", source: "MZSDMA_SHELTER_REGISTRY" },
+
+  // Uttar Pradesh — Gorakhpur
+  { id: "SH-UP-GOR-1", name: "Gorakhpur Rapti Flood Evacuation Shelter", role: "EMERGENCY_SHELTER", suitability: "PREFERRED", lat: 26.7625, lon: 83.3732, capacity: null, capacityStatus: "UNAVAILABLE", district: "Gorakhpur", stateCode: "UP", source: "UPSDMA_SHELTER_REGISTRY" },
 ];
 
 import { VERIFIED_ROAD_CORRIDORS } from "@shared/verifiedRoadCorridors";
@@ -261,7 +270,8 @@ export function generateZoneNavigationRoute(
         classification: origin.classification,
         hazardType: origin.hazardType ?? "Critical Hazard Screening",
         safeRole: "Verified Safe Relocation Shelter",
-        capacityStatus: "ESTIMATED_REGISTRY",
+        capacity: null,
+        capacityStatus: "UNAVAILABLE",
         safetyStatus: "CONDITIONAL",
       };
     }

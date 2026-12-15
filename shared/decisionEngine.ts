@@ -65,7 +65,7 @@ export type FreshnessClassification =
 export interface EvidenceSourceSnapshot {
   sourceId: string;
   sourceName: string;
-  sourceType: "OFFICIAL" | "OBSERVED" | "HISTORICAL" | "REFERENCE" | "FORECAST" | "MODELLED" | "DERIVED";
+  sourceType: "OFFICIAL" | "OBSERVED" | "LIVE_API" | "MODELLED" | "DERIVED" | "FIXTURE" | "UNAVAILABLE" | "HISTORICAL" | "REFERENCE" | "FORECAST";
   sourceTimestamp: string | null;
   retrievedAt: string;
   validFrom: string | null;

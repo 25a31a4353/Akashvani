@@ -12,7 +12,7 @@ describe("RESQ — Map Precision V4: Spatial Invariants & Accuracy Test Suite", 
     { query: "Dibrugarh", expectedState: "Assam", expectedHazard: "FLOOD" },
     { query: "Wayanad", expectedState: "Kerala", expectedHazard: "LANDSLIDE" },
     { query: "Puri", expectedState: "Odisha", expectedHazard: "CYCLONE" },
-    { query: "Jodhpur", expectedState: "Rajasthan", expectedHazard: "FLOOD" },
+    { query: "Jodhpur", expectedState: "Rajasthan", expectedHazard: "DROUGHT" },
     { query: "Sangli", expectedState: "Maharashtra", expectedHazard: "FLOOD" },
     { query: "Chamoli", expectedState: "Uttarakhand", expectedHazard: "LANDSLIDE" },
     { query: "Visakhapatnam", expectedState: "Andhra Pradesh", expectedHazard: "CYCLONE" },
@@ -65,6 +65,8 @@ describe("RESQ — Map Precision V4: Spatial Invariants & Accuracy Test Suite", 
         // 6. Hazard classification is separate from footprint
         if (item.query === "Chamoli") {
           expect(["LANDSLIDE", "SEISMIC"]).toContain(decision.hazardAssessment.primaryHazard);
+        } else if (item.query === "Jodhpur") {
+          expect(["DROUGHT", "EXTREME_HEAT"]).toContain(decision.hazardAssessment.primaryHazard);
         } else {
           expect(decision.hazardAssessment.primaryHazard).toBe(item.expectedHazard);
         }

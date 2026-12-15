@@ -51,7 +51,13 @@ export function evaluateExposure(
     districtName ?? undefined
   );
 
-  const exposedHabitations = habitations.filter(h => h.insideHazardZone);
+  const normDist = districtName?.trim().toLowerCase();
+  const sameDistrictHabitations = normDist
+    ? habitations.filter(h => h.district.toLowerCase() === normDist)
+    : [];
+  const scopedHabitations = sameDistrictHabitations.length > 0 ? sameDistrictHabitations : habitations;
+
+  const exposedHabitations = scopedHabitations.filter(h => h.insideHazardZone);
   const exposedHabitationsCount = exposedHabitations.length;
 
   // 3. Compute exposed population estimate
@@ -87,8 +93,8 @@ export function evaluateExposure(
 
   if (exposedHabitations.length > 0) {
     selectedOriginHabitation = exposedHabitations[0];
-  } else if (habitations.length > 0) {
-    selectedOriginHabitation = habitations[0];
+  } else if (scopedHabitations.length > 0) {
+    selectedOriginHabitation = scopedHabitations[0];
   } else {
     selectedOriginHabitation = {
       name: `${location.name} (Screening Origin)`,

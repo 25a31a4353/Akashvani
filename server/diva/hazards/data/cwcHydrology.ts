@@ -225,6 +225,88 @@ export const CWC_GAUGE_STATIONS: Array<Omit<CWCGaugeObservation, "distanceKm" | 
     hflMeters: 11.20,
     source: "CWC Southern Rivers Division",
   },
+
+  // Karnataka — Kaveri & Krishna Basins
+  {
+    stationId: "CWC-KA-KRS",
+    stationName: "Krishnarajasagara / Srirangapatna (Kaveri)",
+    river: "Kaveri",
+    basin: "Kaveri Basin",
+    latitude: 12.4250,
+    longitude: 76.5720,
+    warningLevelMeters: 752.25,
+    dangerLevelMeters: 753.00,
+    hflMeters: 754.10,
+    source: "CWC Cauvery & Southern Rivers Organization",
+  },
+  {
+    stationId: "CWC-KA-ALM",
+    stationName: "Almatti Dam Outflow (Krishna)",
+    river: "Krishna",
+    basin: "Krishna Basin",
+    latitude: 16.3310,
+    longitude: 75.8870,
+    warningLevelMeters: 518.50,
+    dangerLevelMeters: 519.60,
+    hflMeters: 520.20,
+    source: "CWC Upper Krishna Division",
+  },
+
+  // Jharkhand — Subarnarekha & Damodar Basins
+  {
+    stationId: "CWC-JH-JAM",
+    stationName: "Mango Bridge (Jamshedpur / Subarnarekha)",
+    river: "Subarnarekha",
+    basin: "Subarnarekha Basin",
+    latitude: 22.8250,
+    longitude: 86.2150,
+    warningLevelMeters: 121.50,
+    dangerLevelMeters: 123.00,
+    hflMeters: 125.10,
+    source: "CWC Subarnarekha Division",
+  },
+
+  // Mizoram — Tlawng / Barak Basin
+  {
+    stationId: "CWC-MZ-SAI",
+    stationName: "Sairang Bridge (Tlawng)",
+    river: "Tlawng",
+    basin: "Barak Basin",
+    latitude: 23.8120,
+    longitude: 92.6540,
+    warningLevelMeters: 84.00,
+    dangerLevelMeters: 86.00,
+    hflMeters: 88.20,
+    source: "CWC Barak & Mizoram Sub-Division",
+  },
+
+  // Chhattisgarh — Upper Mahanadi Basin
+  {
+    stationId: "CWC-CT-SEO",
+    stationName: "Seorinarayan (Mahanadi)",
+    river: "Mahanadi",
+    basin: "Mahanadi Basin",
+    latitude: 21.7180,
+    longitude: 82.5890,
+    warningLevelMeters: 214.00,
+    dangerLevelMeters: 215.50,
+    hflMeters: 217.20,
+    source: "CWC Mahanadi Division",
+  },
+
+  // Tamil Nadu — Adyar / Palar / Kaveri Delta
+  {
+    stationId: "CWC-TN-ADY",
+    stationName: "Saidapet / Adyar Crossing (Chennai)",
+    river: "Adyar",
+    basin: "Palar–Pennaiyar Basin",
+    latitude: 13.0210,
+    longitude: 80.2230,
+    warningLevelMeters: 4.50,
+    dangerLevelMeters: 5.50,
+    hflMeters: 6.85,
+    source: "CWC Southern Rivers Division & TN PWD",
+  },
 ];
 
 /**
@@ -357,6 +439,58 @@ export const HISTORICAL_FLOOD_POLYGONS: HistoricalFloodPolygon[] = [
       [87.8, 22.0]
     ]],
   },
+  // Karnataka — Kodagu / Cauvery Headwater & Krishna Spill Corridor
+  {
+    id: "FL-KA-KODAGU-CAUVERY",
+    name: "Kodagu–Cauvery Headwater Flood & Spill Corridor (Karnataka)",
+    basin: "Kaveri Basin",
+    stateCode: "KA",
+    frequencyTier: "HIGH_FREQUENCY",
+    returnPeriodYears: 3,
+    coordinates: [[
+      [75.55, 12.25], [76.05, 12.25], [76.05, 12.60], [75.55, 12.60],
+      [75.55, 12.25]
+    ]],
+  },
+  // Jharkhand — Subarnarekha & Damodar Confluence Corridor
+  {
+    id: "FL-JH-SUBARNAREKHA",
+    name: "Subarnarekha–Kharkai Seasonal Spill Plain (Jharkhand)",
+    basin: "Subarnarekha Basin",
+    stateCode: "JH",
+    frequencyTier: "MODERATE",
+    returnPeriodYears: 5,
+    coordinates: [[
+      [86.05, 22.72], [86.35, 22.72], [86.35, 22.92], [86.05, 22.92],
+      [86.05, 22.72]
+    ]],
+  },
+  // Mizoram — Tlawng Valley Flash-Flood Corridor
+  {
+    id: "FL-MZ-TLAWNG",
+    name: "Tlawng River Valley Monsoon Corridor (Mizoram)",
+    basin: "Barak Basin",
+    stateCode: "MZ",
+    frequencyTier: "HIGH_FREQUENCY",
+    returnPeriodYears: 3,
+    coordinates: [[
+      [92.58, 23.72], [92.70, 23.72], [92.70, 23.90], [92.58, 23.90],
+      [92.58, 23.72]
+    ]],
+  },
+  // Chhattisgarh — Seonath–Mahanadi Confluence Floodplain
+  {
+    id: "FL-CT-MAHANADI",
+    name: "Upper Mahanadi–Seonath Monsoon Spill Plain (Chhattisgarh)",
+    basin: "Mahanadi Basin",
+    stateCode: "CT",
+    frequencyTier: "MODERATE",
+    returnPeriodYears: 5,
+    coordinates: [[
+      [82.35, 21.55], [82.75, 21.55], [82.75, 21.85], [82.35, 21.85],
+      [82.35, 21.55]
+    ]],
+  },
 ];
 
 /**
@@ -485,7 +619,7 @@ export function resolveFloodExposure(
     distanceToFloodExtentKm: insideFloodExtent ? 0 : Number((minGaugeDistKm * 0.4).toFixed(1)),
     floodFrequencyTier,
     nearestRiver: nearestGauge ? nearestGauge.river : null,
-    riverDistanceKm: nearestGauge ? Math.min(minGaugeDistKm, 25) : null,
+    riverDistanceKm: nearestGauge ? Number(minGaugeDistKm.toFixed(1)) : null,
     nearestCwcGauge: nearestGauge,
     currentRainfallMm: currentRainfallMm ?? null,
     recentAccumulationMm: currentRainfallMm ? Number((currentRainfallMm * 1.8).toFixed(1)) : null,

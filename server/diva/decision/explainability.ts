@@ -46,18 +46,27 @@ export function generateExplanation(
 
   // 5. WHY THIS DESTINATION?
   const best = relocation.bestCandidate;
-  const whyThisDestination = best
+  const isGreen = hazard.tier === "GREEN";
+  const whyThisDestination = isGreen
+    ? "Relocation not required under GREEN baseline classification; 0 evacuation destinations assigned."
+    : best
     ? `Selected '${best.name}' (${best.facilityRole.replace(/_/g, " ")}) as ${relocation.candidateStatus === "PREFERRED_CANDIDATE" ? "preferred shelter" : "conditional fallback"}. Destination is validated outside the active hazard zone with ${best.routeDistanceKm ?? best.straightLineDistanceKm} km distance from origin.`
     : "No suitable safe-haven destination could be verified outside the active hazard perimeter.";
 
   // 6. WHY THIS ROUTE?
-  const whyThisRoute = routing.isRoadRoute
+  const whyThisRoute = isGreen
+    ? "Relocation not required (GREEN classification); 0 unnecessary evacuation routes generated."
+    : routing.isRoadRoute
     ? `Verified road route via OSRM connecting origin (${routing.origin.name}) to destination (${routing.destination?.name || "Shelter"}): ${routing.distanceKm} km (~${routing.durationMinutes} min travel time) along routable road centerline geometry.`
-    : `Direct geographic distance (${routing.distanceKm} km). OSRM road network routing is temporarily unavailable; straight-line distance is provided for situational awareness only.`;
+    : routing.distanceKm !== null
+    ? `Direct geographic distance (${routing.distanceKm} km). OSRM road network routing is temporarily unavailable; straight-line distance is provided for situational awareness only.`
+    : "Road routing unavailable or no safe destination selected.";
 
   // 7. WHY NOT ANOTHER DESTINATION?
   const rejectedCount = relocation.facilitiesWithHazardConflict.length;
-  const whyNotAnotherDestination = rejectedCount > 0
+  const whyNotAnotherDestination = isGreen
+    ? "Routine monitoring only; nearby shelters remain on standby without triggering mass relocation."
+    : rejectedCount > 0
     ? `${rejectedCount} alternative facilities were excluded because they intersect active hazard zones. Preferred candidate provides verified separation from hazard footprint and designated shelter role.`
     : relocation.conditionalAlternatives.length > 0
     ? `Primary candidate preferred over ${relocation.conditionalAlternatives.length} conditional facility/facilities due to direct shelter designation and superior road accessibility.`
@@ -71,7 +80,7 @@ export function generateExplanation(
   if (exposure.populationValue === null) {
     missingItems.push("Fine-grained village Census population is unavailable");
   }
-  if (!routing.isRoadRoute) {
+  if (!isGreen && !routing.isRoadRoute) {
     missingItems.push("Live road network topology query failed; route is straight-line proxy");
   }
   if (missingItems.length === 0) {

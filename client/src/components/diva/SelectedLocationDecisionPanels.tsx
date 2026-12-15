@@ -1335,7 +1335,9 @@ export function IndiaLocationSummaryStrip({ context }: { context: IndiaLocationC
                   ? "bg-[#fee2e2] text-[#b91c1c]"
                   : decision.responsePriority.priorityLevel === "MEDIUM"
                     ? "bg-[#ffedd5] text-[#c2410c]"
-                    : "bg-[#dcfce7] text-[#15803d]"
+                    : decision.responsePriority.priorityLevel === "LOW"
+                      ? "bg-[#dcfce7] text-[#15803d]"
+                      : "bg-[#f1f5f9] text-[#475569]"
               }`}>
                 CANONICAL {decision.responsePriority.priorityLevel} PRIORITY ({decision.hazardAssessment.primaryHazard})
               </span>
@@ -1364,7 +1366,9 @@ export function IndiaLocationSummaryStrip({ context }: { context: IndiaLocationC
               ? "text-[#ff8d88]"
               : effectiveTier === "MEDIUM" || effectiveTier === "Moderate" || (context.screening.riskLevel as string) === "Moderate"
                 ? "text-[#ffd87a]"
-                : "text-[#7ce39a]"
+                : effectiveTier === "LOW" || effectiveTier === "Low"
+                  ? "text-[#7ce39a]"
+                  : "text-[#cbd5e1]"
           }`}>{riskScore}</p>
           <span className={`mt-2 inline-flex rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-[.08em] ${badgeClass(context.screening.priority)}`}>{effectiveTier} priority</span>
         </div>
@@ -1644,6 +1648,247 @@ export function SelectedLocationCandidateCapacityTable({ context }: { context: I
           <p className="mt-1 text-xs text-[#8296a2]">
             Detailed occupancy and facility registers are audited at district administrative scale. Evacuation capacity is recorded as null (never assumed zero).
           </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SelectedLocationHazardDecisionPanel({ context }: { context: IndiaLocationContext }) {
+  const decision = context.decision;
+  const hazard = decision?.hazardAssessment;
+  const redZone = context.redZone;
+  const tier = hazard?.tier ?? redZone?.status ?? "UNAVAILABLE";
+  const score = hazard?.compositeHazardScore ?? redZone?.score ?? 0;
+  const primaryHazard = hazard?.primaryHazard ?? redZone?.primaryHazard ?? "FLOOD";
+  const primaryReason = hazard?.primaryDriverReason ?? redZone?.primaryDriverReason ?? context.screening.hazardContext;
+  const secondaryHazards = hazard?.secondaryHazards ?? redZone?.secondaryHazards ?? [];
+  const triggers = hazard?.triggers ?? redZone?.triggers ?? [];
+  const contributions = hazard?.contributions ?? [];
+
+  const tierColors =
+    tier === "RED"
+      ? "bg-rose-100 text-rose-800 border-rose-200"
+      : tier === "ORANGE"
+      ? "bg-amber-100 text-amber-800 border-amber-200"
+      : tier === "GREEN"
+      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+      : "bg-slate-100 text-slate-700 border-slate-200";
+
+  return (
+    <div data-testid="selected-location-hazard-engine-panel" className="divide-y divide-[#edf1f2]">
+      <div className="grid gap-4 p-4 md:grid-cols-4">
+        <div className="rounded-xl border border-[#e2ecef] bg-[#f8fbfc] p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">PS191 Classification</p>
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className={cn("rounded-lg border px-2.5 py-1 text-xs font-extrabold", tierColors)}>{tier}</span>
+            <span className="text-lg font-bold text-[#15384f]">{score}<span className="text-xs font-normal text-[#7a8f99]">/100</span></span>
+          </div>
+          <p className="mt-1.5 text-[10px] text-[#5e7782]">Primary driver: <strong>{primaryHazard.replace(/_/g, " ")}</strong></p>
+        </div>
+        <div className="rounded-xl border border-[#e2ecef] bg-[#f8fbfc] p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">Secondary Hazards</p>
+          <p className="mt-1.5 text-sm font-bold text-[#15384f]">
+            {secondaryHazards.length > 0 ? secondaryHazards.map(h => h.replace(/_/g, " ")).join(", ") : "None triggered"}
+          </p>
+          <p className="mt-1 text-[10px] text-[#5e7782]">Correlated evidence deduplicated</p>
+        </div>
+        <div className="rounded-xl border border-[#e2ecef] bg-[#f8fbfc] p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">Decision Confidence</p>
+          <p className="mt-1.5 text-sm font-bold text-[#15384f]">
+            {decision ? `${decision.confidence.level} (${Math.round(decision.confidence.score * 100)}%)` : "SCREENING"}
+          </p>
+          <p className="mt-1 text-[10px] text-[#5e7782]">
+            {decision ? decision.evidenceCoverage.label : "Baseline screening"}
+          </p>
+        </div>
+        <div className="rounded-xl border border-[#e2ecef] bg-[#f8fbfc] p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">Uncertainty / Missing</p>
+          <p className="mt-1.5 text-sm font-bold text-[#15384f]">
+            {decision ? decision.uncertainty.level : "MODERATE"}
+          </p>
+          <p className="mt-1 text-[10px] text-[#5e7782] truncate">
+            {decision?.uncertainty.missingDatasets[0] ?? "All primary datasets active"}
+          </p>
+        </div>
+      </div>
+
+      <div className="p-4">
+        <p className="text-xs font-bold text-[#1b435b]">Causal Reasoning & Authoritative Triggers</p>
+        <p className="mt-1 text-xs leading-relaxed text-[#4f6772]">{primaryReason}</p>
+        {triggers.length > 0 && (
+          <div className="mt-3 space-y-1.5">
+            {triggers.map((t, idx) => (
+              <div key={idx} className="rounded-lg border border-[#e2ecee] bg-[#f7fbfb] px-3 py-2 text-[11px] text-[#274b60]">
+                {t}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {contributions.length > 0 && (
+        <div className="p-4">
+          <p className="text-xs font-bold text-[#1b435b]">7-Tier Evidence Hierarchy Contributions</p>
+          <div className="mt-2.5 grid gap-2 md:grid-cols-2">
+            {contributions.map((c, idx) => (
+              <div key={idx} className="rounded-xl border border-[#e2ecef] bg-white p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#193d53]">{c.hazard.replace(/_/g, " ")}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded bg-[#edf6f8] px-1.5 py-0.5 text-[9px] font-bold text-[#1c6f85]">
+                      {c.hierarchyLevel.replace(/_/g, " ")}
+                    </span>
+                    <span className="text-xs font-extrabold text-[#15384f]">+{c.score}</span>
+                  </div>
+                </div>
+                <p className="mt-1 text-[11px] text-[#5c737f]">{c.reason}</p>
+                <p className="mt-1 text-[9px] text-[#8396a0]">
+                  Provenance: {c.provenance.sourceType} · {c.provenance.sourceName}
+                  {c.isDeduplicated ? " · Deduplicated in source group" : ""}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {decision && (
+        <div className="grid gap-4 p-4 md:grid-cols-2">
+          <div>
+            <p className="text-xs font-bold text-[#1b435b]">Deterministic Decision Explanation</p>
+            <dl className="mt-2 space-y-2 text-[11px]">
+              <div><dt className="font-bold text-[#31566a]">Why this hazard</dt><dd className="text-[#5c737f]">{decision.explanation.whyThisHazard}</dd></div>
+              <div><dt className="font-bold text-[#31566a]">Why this severity</dt><dd className="text-[#5c737f]">{decision.explanation.whyThisSeverity}</dd></div>
+              <div><dt className="font-bold text-[#31566a]">Why this priority</dt><dd className="text-[#5c737f]">{decision.explanation.whyThisPriority}</dd></div>
+              <div><dt className="font-bold text-[#31566a]">What data is missing</dt><dd className="text-[#5c737f]">{decision.explanation.whatDataIsMissing}</dd></div>
+            </dl>
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[#1b435b]">Cross-Source Consistency Checks</p>
+            <div className="mt-2 space-y-2">
+              {decision.consistencyChecks.map((chk, idx) => (
+                <div key={idx} className="rounded-lg border border-[#e2ecef] bg-[#f9fcfc] p-2.5 text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[#193d53]">{chk.name}</span>
+                    <span className={cn(
+                      "rounded px-1.5 py-0.5 text-[9px] font-bold",
+                      chk.status === "PASSED" ? "bg-emerald-100 text-emerald-800" : chk.status === "WARNING" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"
+                    )}>{chk.status}</span>
+                  </div>
+                  <p className="mt-1 text-[#5c737f]">{chk.details}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SelectedLocationRelocationPanel({ context }: { context: IndiaLocationContext }) {
+  const decision = context.decision;
+  const reloc = decision?.relocationAssessment;
+  const routing = decision?.routingAssessment;
+  const origin = decision?.exposureAssessment.selectedOriginHabitation;
+  const isGreen = decision?.hazardAssessment.tier === "GREEN";
+  const allCandidates = reloc?.nearestFacilities ?? [];
+
+  return (
+    <div data-testid="selected-location-relocation-panel" className="divide-y divide-[#edf1f2]">
+      <div className="grid gap-4 p-4 md:grid-cols-3">
+        <div className="rounded-xl border border-[#e2ecef] bg-[#f8fbfc] p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">Origin Habitation</p>
+          <p className="mt-1 text-sm font-bold text-[#15384f]">{origin?.name ?? context.location.name}</p>
+          <p className="mt-0.5 text-[11px] text-[#5e7782]">
+            {origin?.population != null ? `${origin.population.toLocaleString("en-IN")} people` : "Population unverified (null)"} · {origin?.hazardType ?? "Multi-hazard"}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#e2ecef] bg-[#f8fbfc] p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">Selected Destination</p>
+          {isGreen ? (
+            <>
+              <p className="mt-1 text-sm font-bold text-emerald-700">Relocation Not Required (GREEN)</p>
+              <p className="mt-0.5 text-[11px] text-[#5e7782]">0 unnecessary destinations or evacuation routes generated.</p>
+            </>
+          ) : reloc?.bestCandidate ? (
+            <>
+              <p className="mt-1 text-sm font-bold text-[#15384f]">{reloc.bestCandidate.name}</p>
+              <p className="mt-0.5 text-[11px] text-[#5e7782]">
+                {reloc.bestCandidate.facilityRole.replace(/_/g, " ")} · Safety: {reloc.destinationSafety.destinationSafetyStatus}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-sm font-bold text-amber-700">No Eligible Safe Haven Verified</p>
+              <p className="mt-0.5 text-[11px] text-[#5e7782]">{reloc?.rationale ?? "Awaiting facility screening"}</p>
+            </>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[#e2ecef] bg-[#f8fbfc] p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">Evacuation Route (OSRM)</p>
+          {isGreen ? (
+            <>
+              <p className="mt-1 text-sm font-bold text-emerald-700">0 Active Routes</p>
+              <p className="mt-0.5 text-[11px] text-[#5e7782]">Baseline monitoring only</p>
+            </>
+          ) : routing?.isRoadRoute ? (
+            <>
+              <p className="mt-1 text-sm font-bold text-[#15384f]">{routing.distanceKm} km · ~{routing.durationMinutes} min</p>
+              <p className="mt-0.5 text-[11px] text-[#5e7782]">{routing.displayBadge}</p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-sm font-bold text-amber-700">{routing?.status ?? "UNAVAILABLE"}</p>
+              <p className="mt-0.5 text-[11px] text-[#5e7782]">{routing?.displayBadge ?? "Road routing unavailable"}</p>
+            </>
+          )}
+        </div>
+      </div>
+
+      {decision && (
+        <div className="p-4 text-xs text-[#4f6772] space-y-1.5">
+          <p><strong className="text-[#193d53]">Role Priority Policy:</strong> EMERGENCY_SHELTER &gt; RELIEF_CENTRE &gt; SCHOOL_EVACUATION_SUPPORT. Hospitals are excluded from mass evacuation.</p>
+          <p><strong className="text-[#193d53]">Destination Rationale:</strong> {decision.explanation.whyThisDestination}</p>
+          <p><strong className="text-[#193d53]">Route Rationale:</strong> {decision.explanation.whyThisRoute}</p>
+          <p><strong className="text-[#193d53]">Alternative Screening:</strong> {decision.explanation.whyNotAnotherDestination}</p>
+        </div>
+      )}
+
+      {allCandidates.length > 0 && (
+        <div className="divide-y divide-[#edf1f2]">
+          {allCandidates.map((fac) => {
+            const isBest = reloc?.bestCandidate?.facilityId === fac.facilityId;
+            const isHospital = fac.facilityRole === "HOSPITAL_MEDICAL_SUPPORT";
+            return (
+              <div key={fac.facilityId} className={cn("grid gap-3 px-4 py-3 md:grid-cols-[1.4fr_0.9fr_0.8fr_0.8fr_1.1fr]", isBest && "bg-[#f2fafa]")}>
+                <div>
+                  <p className="text-xs font-bold text-[#193d53]">{fac.name}</p>
+                  <p className="text-[10px] text-[#6d828d]">{fac.facilityRole.replace(/_/g, " ")}</p>
+                </div>
+                <div>
+                  <p className="text-[9px] font-bold uppercase text-[#89979e]">Capacity</p>
+                  <p className="text-xs font-semibold text-[#365569]">{fac.capacity != null ? `${fac.capacity.toLocaleString("en-IN")} beds` : "Capacity: Unavailable"}</p>
+                </div>
+                <div>
+                  <p className="text-[9px] font-bold uppercase text-[#89979e]">Distance</p>
+                  <p className="text-xs font-semibold text-[#365569]">{fac.routeDistanceKm ?? fac.straightLineDistanceKm} km</p>
+                </div>
+                <div>
+                  <p className="text-[9px] font-bold uppercase text-[#89979e]">Suitability</p>
+                  <p className="text-xs font-semibold text-[#365569]">{isHospital ? "EXCLUDED (MEDICAL)" : fac.relocationSuitability}</p>
+                </div>
+                <div className="flex items-center justify-end">
+                  <span className={cn("rounded-full px-2.5 py-0.5 text-[10px] font-bold", isBest ? "bg-emerald-100 text-emerald-800" : isHospital ? "bg-rose-50 text-rose-700" : "bg-[#eaf3f4] text-[#1c6f85]")}>
+                    {isBest ? "SELECTED HAVEN" : isHospital ? "HOSPITAL EXCLUDED" : fac.facilityHazardTier}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

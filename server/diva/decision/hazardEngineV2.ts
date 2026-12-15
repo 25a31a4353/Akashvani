@@ -321,6 +321,26 @@ export function evaluateHazardV2(
     });
   }
 
+  // ─── 9. DROUGHT / ARID VULNERABILITY BASELINE (DST) ───────────────────────
+  const drought = profile.drought;
+  const hasActiveOrElevatedTrigger = Object.keys(sourceGroupScores).length > 0;
+  if (!hasActiveOrElevatedTrigger && (drought.status === "HIGH" || drought.status === "MODERATE" || heat.isHeatwaveProneDistrict)) {
+    // Arid / drought baseline screening: retains GREEN (20/100) baseline score while identifying
+    // the authentic regional hazard driver (DROUGHT / EXTREME_HEAT) instead of defaulting to FLOOD.
+    contributions.push({
+      hazard: drought.status === "HIGH" || drought.status === "MODERATE" ? "DROUGHT" : "EXTREME_HEAT",
+      score: 0,
+      hierarchyLevel: "STATIC_REGULATORY_REFERENCE",
+      evidenceSourceGroup: "arid_drought_baseline",
+      reason: drought.dstClimateVulnerabilityScore !== null
+        ? `Arid/drought climatological baseline (DST vulnerability index ${drought.dstClimateVulnerabilityScore}, ${drought.status} tier; no active emergency trigger)`
+        : `Arid heatwave climatological baseline (${heat.climatologicalDaysAbove40CPerYear ?? "—"} days >40°C/yr; no active emergency trigger)`,
+      trigger: `[ARID_BASELINE] Regional arid/drought screening baseline (score 20/100; routine monitoring)`,
+      isDeduplicated: false,
+      provenance: drought.provenance,
+    });
+  }
+
   // ─── COMPOSITE SCORE CALCULATION WITH DEDUPLICATION ───────────────────────
   // Sum non-deduplicated group maximums
   let baseScore = 20; // Baseline calm conditions

@@ -165,18 +165,37 @@ export function IndiaOverviewProvenance({
           </div>
 
           {/* Evidence Coverage Transparent Bar */}
-          <div data-testid="evidence-coverage-metric" className="mb-2.5 rounded-xl border border-[#1b3447] bg-[#0a1c2a] p-2">
-            <div className="flex items-center justify-between text-[9px]">
-              <span className="font-bold text-[#e2e8f0]">Evidence Coverage Score</span>
-              <span className="font-black text-emerald-400">6 / 7 Categories Available</span>
-            </div>
-            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#162736]">
-              <div className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 w-[85%]" />
-            </div>
-            <p className="mt-1 text-[8px] text-[#64748b]">
-              Transparent completeness: Boundaries, Census population, Copernicus DEM, IMD Weather, Hazard Matrix, OSRM road routes available. OSM facility capacity remains unverified until audited.
-            </p>
-          </div>
+          {(() => {
+            const cov = locationContext?.evidenceCoverage;
+            const avail = cov?.availableCount ?? 0;
+            const total = cov?.totalCount ?? 8;
+            const pct = cov ? Math.round(cov.coverageRatio * 100) : 0;
+            return (
+              <div data-testid="evidence-coverage-metric" className="mb-2.5 rounded-xl border border-[#1b3447] bg-[#0a1c2a] p-2">
+                <div className="flex items-center justify-between text-[9px]">
+                  <span className="font-bold text-[#e2e8f0]">Evidence Coverage Score</span>
+                  <span className="font-black text-emerald-400">
+                    {cov ? `${avail} / ${total} Categories Available` : "Select location for live coverage"}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#162736]">
+                  <div className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all" style={{ width: `${cov ? pct : 0}%` }} />
+                </div>
+                <p className="mt-1 text-[8px] text-[#64748b]">
+                  {cov
+                    ? cov.categories.map(c => `${c.name}: ${c.status}`).join(" · ")
+                    : "7-tier provenance taxonomy active. Select an Indian location to evaluate live evidence coverage."}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1 border-t border-[#152837] pt-1.5">
+                  {(["OFFICIAL", "OBSERVED", "LIVE_API", "MODELLED", "DERIVED", "FIXTURE", "UNAVAILABLE"] as const).map(tier => (
+                    <span key={tier} className="rounded bg-[#122638] px-1 py-0.5 text-[7px] font-bold tracking-wider text-[#7dd3fc]">
+                      {tier}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {activeTab === "summary" ? (
             <div className="space-y-2">
@@ -189,7 +208,7 @@ export function IndiaOverviewProvenance({
                 resolution="State administrative polygon"
                 year="2011 / 2020"
                 unit="WGS84 Boundary"
-                type="OFFICIAL / REFERENCE"
+                type="OFFICIAL"
                 note={statuses?.states ?? "NATIONWIDE REFERENCE BOUNDARIES"}
               />
 
@@ -197,12 +216,13 @@ export function IndiaOverviewProvenance({
               <ProvenanceCard
                 testId="provenance-card-population"
                 category="Population"
-                source="Census of India 2011 (Habitation/District PCA) & WorldPop Global Population"
-                status="AVAILABLE"
-                resolution="Habitation point / District / 100m raster"
-                year="2011 / 2020"
+                source={locationContext?.location?.populationSource ?? "Census of India 2011 (Habitation/District PCA) & WorldPop Global Population"}
+                status={locationContext ? (locationContext.location?.population !== null && locationContext.location?.population !== undefined ? "AVAILABLE" : "UNAVAILABLE") : "AVAILABLE"}
+                resolution={locationContext?.location?.populationMeta?.resolution ?? "Habitation point / District / 100m raster"}
+                year={locationContext?.location?.populationMeta?.year ? String(locationContext.location.populationMeta.year) : "2011 / 2020"}
                 unit="people (count) · people/km² (raster)"
-                type="OFFICIAL & MODELLED"
+                type={locationContext?.location?.populationMeta?.provenance ?? "OFFICIAL & MODELLED"}
+                reasonIfUnavailable={locationContext && locationContext.location?.population == null ? "Population unavailable at this spatial resolution; never estimated as zero." : undefined}
                 note="WorldPop 1 km density raster; people/km²; reference years 2000–2020, not state totals. Habitation Census counts preserved separately."
               />
 
@@ -210,12 +230,12 @@ export function IndiaOverviewProvenance({
               <ProvenanceCard
                 testId="provenance-card-terrain"
                 category="Terrain"
-                source="Esri World Elevation Terrain image service & Copernicus Digital Elevation Model (GLO-90)"
-                status="AVAILABLE"
+                source={locationContext?.terrain?.source ?? "Esri World Elevation Terrain image service & Copernicus Digital Elevation Model (GLO-90)"}
+                status={locationContext?.terrain ? (locationContext.terrain.status === "AVAILABLE" ? "AVAILABLE" : "UNAVAILABLE") : "AVAILABLE"}
                 resolution="90m spatial grid"
                 year="2015"
-                unit="Meters MSL"
-                type="REFERENCE"
+                unit={locationContext?.terrain?.elevationMeters != null ? `${locationContext.terrain.elevationMeters}m MSL · ${locationContext.terrain.slopeDegrees ?? "—"}° slope` : "Meters MSL"}
+                type="DERIVED"
                 note={`${statuses?.terrain ?? "NATIONWIDE TERRAIN REFERENCE"} · Esri World Elevation Terrain image service. Derived slope computed via 5-point finite-difference spatial gradient.`}
               />
 
@@ -279,12 +299,12 @@ export function IndiaOverviewProvenance({
               <ProvenanceCard
                 testId="provenance-card-weather"
                 category="Weather & Wind"
-                source="India Meteorological Department (IMD Mausam Nowcast & Warnings) + Open-Meteo NWP"
-                status="LIVE"
+                source={locationContext?.environment?.source ?? "India Meteorological Department (IMD Mausam Nowcast & Warnings) + Open-Meteo NWP"}
+                status={locationContext?.environment ? (locationContext.environment.status === "UNAVAILABLE" ? "UNAVAILABLE" : locationContext.environment.imdWarning ? "LIVE" : "MODELLED") : "LIVE"}
                 resolution="District (IMD) / 3km (NWP)"
                 year="2026 (Live)"
                 unit="°C, mm, km/h"
-                type="OBSERVED & MODELLED"
+                type={locationContext?.environment?.imdWarning ? "OBSERVED & MODELLED" : "LIVE_API & MODELLED"}
                 note={`${statuses?.weather ?? "LIVE MODELLED WEATHER + WIND COVERAGE GRID"}. Official IMD warnings parsed in real-time; numerical fields blended from ECMWF/GFS.`}
               />
 

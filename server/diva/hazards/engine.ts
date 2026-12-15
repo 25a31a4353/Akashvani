@@ -438,10 +438,10 @@ export function buildMultiHazardProfile(options: {
       distanceToFeatureKm: null,
       provenance: {
         sourceName: "Forest Survey of India (FSI) Fire Danger Rating System",
-        sourceType: "OFFICIAL",
+        sourceType: "DERIVED",
         observedAt: null,
-        confidence: "LOW",
-        provenanceLabel: "Baseline FSI forest cover context (thermal anomalies not active)",
+        confidence: "UNAVAILABLE",
+        provenanceLabel: "FSI thermal anomaly feed not integrated (UNAVAILABLE)",
       },
       limitations: ["Active SNPP thermal anomalies are not integrated in Phase 3.2B core"],
     },
@@ -526,7 +526,7 @@ export function findExposedHabitations(
     }
   });
 
-  return matching.map(hab => {
+  const mapped = matching.map(hab => {
     const distKm = haversineDistanceKm(lat, lon, hab.latitude, hab.longitude);
 
     // Phase 3.4: Semantic exposure classification — replaces 10km radius heuristic
@@ -591,13 +591,24 @@ export function findExposedHabitations(
       hazardEvidence: evidence,
       provenance: {
         sourceName: hab.source,
-        sourceType: "OFFICIAL",
+        sourceType: "OFFICIAL" as const,
         observedAt: "2011-03-01T00:00:00.000Z",
-        confidence: "HIGH",
+        confidence: "HIGH" as const,
         provenanceLabel: "Census of India & SDMA village disaster management directories",
       },
-      confidence: "HIGH",
+      confidence: "HIGH" as const,
     };
+  });
+
+  // Prioritize same-district habitations first, then closest distance to query center
+  const normDistName = district?.trim().toLowerCase();
+  return mapped.sort((a, b) => {
+    if (normDistName) {
+      const aMatch = a.district.toLowerCase() === normDistName ? 0 : 1;
+      const bMatch = b.district.toLowerCase() === normDistName ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+    }
+    return a.distanceToHazardKm - b.distanceToHazardKm;
   });
 }
 

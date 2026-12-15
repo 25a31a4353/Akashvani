@@ -15,8 +15,9 @@ import type {
   ResQConsistencyCheck,
 } from "../../../shared/decisionEngine";
 import type { IndiaLocation, EnvironmentalContext } from "../../../shared/india";
+import { getStateByName } from "../../../shared/india";
 import type { TerrainContext, HydrologyContext, GeologyContext, EvidenceCoverageScore } from "../../../shared/multiState";
-import type { MultiHazardProfile } from "../../../shared/hazards";
+import type { MultiHazardProfile, EvacuationFacility } from "../../../shared/hazards";
 import { createEvidenceSnapshot } from "./snapshot";
 import { evaluateHazardV2 } from "./hazardEngineV2";
 import { evaluateExposure } from "./exposureEngine";
@@ -38,39 +39,8 @@ export interface DecisionPipelineOptions {
   hazardProfile: MultiHazardProfile;
   evidenceCoverage: EvidenceCoverageScore;
   radiusKm?: number;
+  facilities?: EvacuationFacility[];
 }
-
-const STATE_NAME_TO_CODE: Record<string, string> = {
-  "assam": "AS", "as": "AS",
-  "kerala": "KL", "kl": "KL",
-  "uttarakhand": "UK", "uk": "UK",
-  "odisha": "OD", "orissa": "OD", "od": "OD",
-  "andhra pradesh": "AP", "ap": "AP",
-  "maharashtra": "MH", "mh": "MH",
-  "rajasthan": "RJ", "rj": "RJ",
-  "bihar": "BR", "br": "BR",
-  "karnataka": "KA", "ka": "KA",
-  "tamil nadu": "TN", "tn": "TN",
-  "chhattisgarh": "CT", "cg": "CT", "ct": "CT",
-  "mizoram": "MZ", "mz": "MZ",
-  "jharkhand": "JH", "jh": "JH",
-  "uttar pradesh": "UP", "up": "UP",
-  "telangana": "TG", "tg": "TG",
-  "west bengal": "WB", "wb": "WB",
-  "himachal pradesh": "HP", "hp": "HP",
-  "sikkim": "SK", "sk": "SK",
-  "meghalaya": "ML", "ml": "ML",
-  "manipur": "MN", "mn": "MN",
-  "nagaland": "NL", "nl": "NL",
-  "tripura": "TR", "tr": "TR",
-  "arunachal pradesh": "AR", "ar": "AR",
-  "goa": "GA", "ga": "GA",
-  "gujarat": "GJ", "gj": "GJ",
-  "madhya pradesh": "MP", "mp": "MP",
-  "punjab": "PB", "pb": "PB",
-  "haryana": "HR", "hr": "HR",
-  "delhi": "DL", "dl": "DL",
-};
 
 export async function computeCanonicalDecision(
   options: DecisionPipelineOptions
@@ -84,6 +54,7 @@ export async function computeCanonicalDecision(
     hazardProfile,
     evidenceCoverage,
     radiusKm = 35,
+    facilities: preloadedFacilities,
   } = options;
 
   const decisionTimestamp = new Date().toISOString();
@@ -98,7 +69,8 @@ export async function computeCanonicalDecision(
   // 3. Evaluate Exposure (Hierarchical Resolution)
   const districtName = location.address?.district ?? location.address?.city ?? location.name;
   const rawState = location.address?.state;
-  const stateCode = hazardProfile.stateCode ?? (rawState ? (STATE_NAME_TO_CODE[rawState.trim().toLowerCase()] ?? rawState.trim().toUpperCase()) : undefined);
+  const matchedState = rawState ? getStateByName(rawState) : undefined;
+  const stateCode = hazardProfile.stateCode ?? matchedState?.code ?? (rawState ? rawState.trim().toUpperCase() : undefined);
   const exposureAssessment = evaluateExposure(location, districtName, stateCode, radiusKm);
 
   // 4. Evaluate Vulnerability (Separated from Exposure, Demographic Gating)
@@ -110,12 +82,15 @@ export async function computeCanonicalDecision(
 
   // 5. Discover Facilities & Evaluate Capacity
   const originHab = exposureAssessment.selectedOriginHabitation;
-  const facilities = discoverFacilitiesSync(
-    originHab.latitude,
-    originHab.longitude,
-    radiusKm,
-    stateCode
-  );
+  const facilities =
+    preloadedFacilities && preloadedFacilities.length > 0
+      ? preloadedFacilities
+      : discoverFacilitiesSync(
+          originHab.latitude,
+          originHab.longitude,
+          radiusKm,
+          stateCode
+        );
 
   const capacityAssessment = evaluateCapacity(
     facilities,
@@ -123,41 +98,97 @@ export async function computeCanonicalDecision(
   );
 
   // 6. Safe-Haven Selection & Destination Safety Validation
-  const relocationAssessment = selectSafeHaven(
-    facilities,
-    hazardAssessment.primaryHazard
-  );
+  // For GREEN baseline locations, relocation is NOT required — 0 unnecessary routes, 0 fake destinations.
+  const isGreenBaseline = hazardAssessment.tier === "GREEN";
+  const relocationAssessment = isGreenBaseline
+    ? {
+        candidateStatus: "NO_CANDIDATE" as const,
+        bestCandidate: null,
+        destinationSafety: {
+          destinationName: "Relocation Not Required",
+          destinationInsideHazard: false,
+          destinationHazardTier: "LOW" as const,
+          destinationHazardScore: hazardAssessment.compositeHazardScore,
+          destinationSafetyStatus: "SAFE" as const,
+          checkDetails: "GREEN classification — baseline monitoring only; relocation is not required.",
+        },
+        conditionalAlternatives: [],
+        facilitiesWithHazardConflict: [],
+        nearestFacilities: facilities.slice(0, 5),
+        rationale: "Relocation not required for GREEN classification; 0 unnecessary evacuation routes generated.",
+      }
+    : selectSafeHaven(facilities, hazardAssessment.primaryHazard);
 
   // 7. Accessibility Assessment
   const bestCandidate = relocationAssessment.bestCandidate;
-  const accessibilityAssessment = {
-    status: (bestCandidate ? "ACCESSIBLE" : "CONSTRAINED") as "ACCESSIBLE" | "CONSTRAINED" | "UNAVAILABLE",
-    roadAccessVerified: Boolean(bestCandidate?.routeDistanceKm),
-    evidence: (bestCandidate?.distanceType === "ROAD_NETWORK" ? "ROAD_NETWORK" : "STRAIGHT_LINE_PROXY") as any,
-    obstaclesIdentified: (terrain?.slopeDegrees ?? 0) >= 20 ? ["Steep hill gradient (>20° slope)"] : [],
-    travelTimeMinutes: bestCandidate?.estimatedTravelTimeMinutes ?? null,
-    accessibilityScore: bestCandidate ? 5 : 12,
-    notes: bestCandidate
-      ? `Facility is ${bestCandidate.routeDistanceKm ?? bestCandidate.straightLineDistanceKm} km from origin settlement.`
-      : "No accessible facility found within search perimeter.",
-  };
+  const accessibilityAssessment = isGreenBaseline
+    ? {
+        status: "ACCESSIBLE" as const,
+        roadAccessVerified: false,
+        evidence: "UNAVAILABLE" as const,
+        obstaclesIdentified: [],
+        travelTimeMinutes: null,
+        accessibilityScore: 0,
+        notes: "Relocation not required under GREEN baseline conditions.",
+      }
+    : {
+        status: (bestCandidate ? "ACCESSIBLE" : "CONSTRAINED") as "ACCESSIBLE" | "CONSTRAINED" | "UNAVAILABLE",
+        roadAccessVerified: Boolean(bestCandidate?.routeDistanceKm),
+        evidence: (bestCandidate?.distanceType === "ROAD_NETWORK" ? "ROAD_NETWORK" : "STRAIGHT_LINE_PROXY") as any,
+        obstaclesIdentified: (terrain?.slopeDegrees ?? 0) >= 20 ? ["Steep hill gradient (>20° slope)"] : [],
+        travelTimeMinutes: bestCandidate?.estimatedTravelTimeMinutes ?? null,
+        accessibilityScore: bestCandidate ? 5 : 12,
+        notes: bestCandidate
+          ? `Facility is ${bestCandidate.routeDistanceKm ?? bestCandidate.straightLineDistanceKm} km from origin settlement.`
+          : "No accessible facility found within search perimeter.",
+      };
 
   // 8. Road Routing Engine (OSRM + Validation + Fallback Gating)
-  const routingAssessment = await evaluateRoadRoute(
-    {
-      name: originHab.name,
-      latitude: originHab.latitude,
-      longitude: originHab.longitude,
-    },
-    bestCandidate
-      ? {
-          name: bestCandidate.name,
-          latitude: bestCandidate.latitude,
-          longitude: bestCandidate.longitude,
-          role: bestCandidate.facilityRole,
-        }
-      : null
-  );
+  const routingAssessment = isGreenBaseline
+    ? {
+        status: "ROAD_ROUTING_UNAVAILABLE" as const,
+        origin: {
+          name: originHab.name,
+          latitude: originHab.latitude,
+          longitude: originHab.longitude,
+        },
+        destination: null,
+        isRoadRoute: false,
+        routeCoordinates: [] as [number, number][],
+        distanceKm: null,
+        durationMinutes: null,
+        validation: {
+          geometryExists: false,
+          originProximityValid: false,
+          destinationProximityValid: false,
+          positiveDistanceDuration: false,
+          coordinatesValid: false,
+        },
+        displayBadge: "RELOCATION NOT REQUIRED (GREEN BASELINE)",
+        sourceNote: "GREEN classification: relocation is not required and 0 evacuation routes are generated.",
+      }
+    : await evaluateRoadRoute(
+        {
+          name: originHab.name,
+          latitude: originHab.latitude,
+          longitude: originHab.longitude,
+        },
+        bestCandidate
+          ? {
+              name: bestCandidate.name,
+              latitude: bestCandidate.latitude,
+              longitude: bestCandidate.longitude,
+              role: bestCandidate.facilityRole,
+            }
+          : null
+      );
+
+  // Sync verified road route distance/time back into accessibility & bestCandidate
+  if (routingAssessment.isRoadRoute && routingAssessment.distanceKm !== null) {
+    accessibilityAssessment.roadAccessVerified = true;
+    accessibilityAssessment.evidence = "ROAD_NETWORK";
+    accessibilityAssessment.travelTimeMinutes = routingAssessment.durationMinutes;
+  }
 
   // 9. Response Priority Engine V2 (Audited 5-Component Model)
   const responsePriority = evaluatePriorityV2(
@@ -191,7 +222,7 @@ export async function computeCanonicalDecision(
     confidenceScore -= 0.15;
     confidenceReasons.push("Emergency facility capacity is unverified from official registers (marked null)");
   }
-  if (!routingAssessment.isRoadRoute) {
+  if (!isGreenBaseline && !routingAssessment.isRoadRoute) {
     confidenceScore -= 0.10;
     confidenceReasons.push("OSRM live road routing failed; route is geodesic proxy");
   }
@@ -217,7 +248,7 @@ export async function computeCanonicalDecision(
     uncertaintyReasons.push("Fine-grained village census population unavailable.");
     missingDatasets.push("Settlement-level Census 2011 PCA");
   }
-  if (!routingAssessment.isRoadRoute) {
+  if (!isGreenBaseline && !routingAssessment.isRoadRoute) {
     uncertaintyReasons.push("Topological road network geometry query failed.");
     missingDatasets.push("Live OSRM Road Graph");
   }
@@ -270,7 +301,14 @@ export async function computeCanonicalDecision(
   });
 
   // Check D: Road Routing Integrity
-  if (routingAssessment.isRoadRoute) {
+  if (isGreenBaseline) {
+    consistencyChecks.push({
+      name: "Road Routing Integrity",
+      status: "PASSED",
+      details: "GREEN classification — relocation not required; 0 unnecessary evacuation routes generated.",
+      source: "ResQ Decision Pipeline",
+    });
+  } else if (routingAssessment.isRoadRoute) {
     consistencyChecks.push({
       name: "Road Routing Integrity",
       status: "PASSED",
