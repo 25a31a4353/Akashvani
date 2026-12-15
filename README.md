@@ -3,7 +3,7 @@
 ## Smart India Hackathon (SIH) — Problem Statement 191
 **"Intelligent Identification of Hazard-Based Red Zones, Carrying Capacity Assessment, and Immediate Relocation Needs for Vulnerable Habitations"**
 
-Akashvani is an evidence-driven, deterministic GIS decision-intelligence platform built for SIH Problem Statement 191. It provides multi-hazard red zone identification, carrying-capacity assessment, vulnerable habitation exposure analysis, safe facility screening, and road-network evacuation routing across India.
+Akashvani (branded in the UI as **ResQ**) is an evidence-driven, deterministic GIS decision-intelligence platform built for SIH Problem Statement 191. It integrates multi-hazard red-zone identification, carrying-capacity assessment (`null`/unavailable when unaudited), vulnerable habitation baselines, conditional safe-haven screening, and OSRM road-network evacuation routing across India.
 
 ### Core Decision Workflow
 ```
@@ -24,20 +24,22 @@ VERIFIED ROAD ROUTE (OSRM Road Network)
 EXPLAINABLE RELOCATION DECISION & REASON CODES
 ```
 
-> **Important:** Akashvani is a decision-support demonstration and analytical platform. All risk scores, rankings, and priority formulas are deterministic and traceable to authoritative inputs (CWC floodplains, ISRO landslide atlas, IMD storm tracks, BIS IS 1893:2016 seismic zoning). No machine-learning or LLM hallucinations are used in risk calculations.
+> **Important:** Akashvani / ResQ is a decision-support demonstration and analytical platform. All risk scores, rankings, and priority formulas are deterministic and traceable to authoritative inputs (CWC floodplains, ISRO landslide atlas, IMD storm tracks, BIS IS 1893:2016 seismic zoning, GSI Bhukosh geology). No machine-learning or LLM outputs can alter deterministic risk calculations. See [`docs/RESQ_POST_IMPLEMENTATION_ACCEPTANCE_AUDIT.md`](docs/RESQ_POST_IMPLEMENTATION_ACCEPTANCE_AUDIT.md) for current empirical limitations.
 
 ## Primary Demonstration Cases
 
 | Case | Location | Hazard Type | Key Capabilities Demonstrated |
 | :--- | :--- | :--- | :--- |
-| **Case A** | **Dibrugarh, Assam** | **Flood + Seismic** | Brahmaputra riverine corridor footprint, Census 2011 exposed habitations, Zone V regulatory baseline, safe relief shelter discovery, verified OSRM road route (7.2 km, ~18 min). |
-| **Case B** | **Wayanad, Kerala** | **Landslide** | ISRO Landslide Atlas Rank #13/147, Chooralmala vulnerable settlement origin, Wayanad District Collectorate safe destination, verified OSRM road route (19.5 km, ~34 min). |
-| **Case C** | **Puri, Odisha** | **Cyclone / Coastal** | IMD/IBTrACS coastal storm track buffer (3.59 km proximity), Pentakata fishermen village origin, Puri Cyclone Shelter destination, verified OSRM road route (3.9 km, ~4 min). |
-| **Case D** | **Jodhpur, Rajasthan** | **Low / Baseline** | Genuine GREEN classification (20/100), arid baseline, relocation not required, 0 unnecessary evacuation routes, 0 fake destinations. |
+| **Case A** | **Dibrugarh, Assam** | **Flood + Seismic** | Brahmaputra riverine corridor footprint, `Rohmoria Miripathar` Census 2011 origin, Zone V regulatory baseline, elevated `CONDITIONAL` shelter (`Dikom Multi-Purpose Relief Shelter`), live OSRM road route (**7.2 km, ~18 min**; `23.6 km` city-center fallback in `verifiedRoadCorridors.ts`). |
+| **Case B** | **Wayanad, Kerala** | **Landslide** | ISRO Landslide Atlas Rank #13/147, `Chooralmala Hamlet` vulnerable origin, `Wayanad District Collectorate (Relief Centre)` (`CONDITIONAL`), live OSRM road route (**19.5 km, ~34 min**). |
+| **Case C** | **Puri, Odisha** | **Cyclone / Coastal** | IMD/IBTrACS Cyclone Fani (2019) coastal storm-track proximity, `Pentakata Fishermen Village` origin, `Puri Cyclone Shelter (official)` (`CONDITIONAL`), live OSRM road route (**3.2 km, ~3 min**; legacy candidate summary lists `3.9 km`). |
+| **Case D** | **Jodhpur, Rajasthan** | **Low / Baseline** | Genuine GREEN classification (`20/100`, `DROUGHT` baseline at `Mandore Arid Cluster`), relocation not required, 0 evacuation routes, 0 unnecessary shelter destinations. *(Note: legacy sidebar card displays mismatched `FLOOD` text in current build — tracked in [`docs/RESQ_REMAINING_GAPS.md`](docs/RESQ_REMAINING_GAPS.md)).* |
 
 ## 13 Target States
-The platform supports a unified architecture across 13 Indian states:
+The platform maintains a unified search, GeoBoundaries/SDM district, Open-Meteo/IMD, GSI Bhukosh, and OSM/OSRM pipeline across 13 target Indian states:
 **Assam (AS), Andhra Pradesh (AP), Maharashtra (MH), Karnataka (KA), Bihar (BR), Jharkhand (JH), Mizoram (MZ), Odisha (OD), Chhattisgarh (CT), Uttar Pradesh (UP), Rajasthan (RJ), Tamil Nadu (TN), and Kerala (KL)**.
+
+**Current Operational Status & Provenance Caveats:** Every state provides partial operational or reference coverage rather than full field-audited readiness. Specifically, OSM facilities currently lack audited shelter capacities (`availableCapacity: null` / `CAPACITY_UNAVAILABLE` across all 13 states), CWC river gauge water levels remain static (`null`) pending live WRIS telemetry, Locality canonical exposure currently reports `UNAVAILABLE` (`exposedHabitationsCount: 0`) due to a missing `hazardClassification` parameter in `exposureEngine.ts`, Kendrapara (`OD`) returns 0 facilities within 35 km, and Aizawl (`MZ`) currently resolves no eligible non-hazardous shelter (`ROAD_ROUTING_UNAVAILABLE`). See [`docs/RESQ_13_STATE_COVERAGE_MATRIX.md`](docs/RESQ_13_STATE_COVERAGE_MATRIX.md) for the state-by-state inventory.
 
 ## Workspaces & Capabilities
 
@@ -107,9 +109,9 @@ Do not commit `.env`, `.env.local`, provider tokens, database credentials, OAuth
 
 ## Testing status
 
-The current validated project includes unit, integration, DOM, and browser-level coverage for the India location contract, Assam context, map layers, Dataset Lab parsing and remapping, historical analysis, narratives, reports, archive refresh, selected-location decision panels, and branding. The latest validation recorded **22 Vitest files and 53 passing tests**, a passing TypeScript check, a passing production build, Assam browser verification, and mobile/tablet responsive verification.
+The current validated repository includes unit, integration, DOM, live-API, and Chromium MapLibre verification covering the canonical V2 decision pipeline, safe-haven `CONDITIONAL` separation, multi-state coverage, spatial map invariants, Dataset Lab parsing/replay, historical reports, and UI workspaces. Post-audit verification recorded **41 Vitest files and 313 passing tests** (**39 offline files / 291 tests** passing offline plus **2 live validation files / 22 tests** passing with live OSM/OSRM/Nominatim network access), a passing TypeScript check (`tsc --noEmit`), a passing production client/server build, and live Playwright Chromium screenshot verification of Cases A–D (`docs/audit_screenshots/`).
 
-The map regression specifically checks that the real MapLibre canvas is present, Assam boundary context is rendered, hazard filters produce a visible state change, and OpenStreetMap requests do not exceed zoom 18. This protects the public OpenStreetMap tile service from the invalid zoom-20 request that was previously observed.
+The internal decision validation benchmark (`decisionValidation.test.ts` and `v3Validation.test.ts`) achieves `10/10` calibration and `10/10` holdout hazard/tier agreement (`RED` precision `0.71`, recall `1.0`, F1 `0.83` on the internal 10-case benchmark). Because those cohorts are curated internal reference cases rather than external ground-truth survey datasets, they verify deterministic rule consistency and do not claim `99%`–`100%` real-world field accuracy. The map regression checks that the MapLibre canvas renders live Esri/OSM tiles without invalid zoom requests and clears stale location state across switches.
 
 ## Authentic-data validation boundary
 

@@ -66,12 +66,22 @@ export async function computeCanonicalDecision(
   // 2. Evaluate Hazards V2 (Hierarchy & Deduplication)
   const hazardAssessment = evaluateHazardV2(hazardProfile, environment, geology);
 
-  // 3. Evaluate Exposure (Hierarchical Resolution)
+  // 3. Evaluate Exposure (Hierarchical Resolution grounded in canonical hazard assessment)
   const districtName = location.address?.district ?? location.address?.city ?? location.name;
   const rawState = location.address?.state;
   const matchedState = rawState ? getStateByName(rawState) : undefined;
   const stateCode = hazardProfile.stateCode ?? matchedState?.code ?? (rawState ? rawState.trim().toUpperCase() : undefined);
-  const exposureAssessment = evaluateExposure(location, districtName, stateCode, radiusKm);
+  const hasActiveHazardEvidence =
+    hazardAssessment.tier !== "GREEN" &&
+    hazardAssessment.tier !== "UNKNOWN" &&
+    (hazardAssessment.triggers.length > 0 ||
+      hazardAssessment.contributions.some(c => c.score > 0 && c.hierarchyLevel !== "STATIC_REGULATORY_REFERENCE"));
+  const exposureAssessment = evaluateExposure(location, districtName, stateCode, radiusKm, {
+    hazardClassification: hazardAssessment.tier,
+    primaryHazardHint: hazardAssessment.primaryHazard,
+    supportingHazards: hazardAssessment.secondaryHazards,
+    hasActiveHazardEvidence,
+  });
 
   // 4. Evaluate Vulnerability (Separated from Exposure, Demographic Gating)
   const vulnerabilityAssessment = evaluateVulnerability(

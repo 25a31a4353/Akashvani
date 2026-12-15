@@ -138,24 +138,29 @@ export function selectSafeHaven(
   // 5. Build Destination Safety Validation Report
   let destinationSafety: DestinationSafetyCheck;
   if (bestCandidate) {
-    const isInsideHazard = bestCandidate.facilityHazardTier === "RED" || bestCandidate.relocationSuitability === "UNSUITABLE";
-    const safetyStatus: DestinationSafetyCheck["destinationSafetyStatus"] = isInsideHazard
+    const isDirectHazardConflict =
+      bestCandidate.relocationSuitability === "UNSUITABLE" ||
+      (bestCandidate.facilityHazardTier === "RED" && bestCandidate.relocationSuitability !== "CONDITIONAL");
+
+    const safetyStatus: DestinationSafetyCheck["destinationSafetyStatus"] = isDirectHazardConflict
       ? "UNSAFE"
-      : bestCandidate.relocationSuitability === "PREFERRED"
-      ? "SAFE"
       : bestCandidate.relocationSuitability === "CONDITIONAL"
       ? "CONDITIONAL"
+      : bestCandidate.relocationSuitability === "PREFERRED"
+      ? "SAFE"
       : "UNKNOWN";
 
     const checkDetails = safetyStatus === "SAFE"
       ? `Validated safe: Facility '${bestCandidate.name}' is outside active ${originHazardLevel} hazard footprints and designated for emergency evacuation.`
       : safetyStatus === "CONDITIONAL"
-      ? `Conditional safety: Facility '${bestCandidate.name}' is outside primary hazard zone but has partial data or auxiliary role (${bestCandidate.facilityRole}).`
+      ? bestCandidate.facilityHazardTier === "RED"
+        ? `Conditional safety (macro-RED district): Facility '${bestCandidate.name}' is outside direct critical breach paths on elevated ground, but lies inside a RED-classified district envelope and requires field verification (${bestCandidate.facilityRole}).`
+        : `Conditional safety: Facility '${bestCandidate.name}' is outside primary hazard zone but has partial data or auxiliary role (${bestCandidate.facilityRole}).`
       : `SAFETY CONFLICT: Facility '${bestCandidate.name}' intersects active hazard zone and cannot be used for safe evacuation.`;
 
     destinationSafety = {
       destinationName: bestCandidate.name,
-      destinationInsideHazard: isInsideHazard,
+      destinationInsideHazard: isDirectHazardConflict,
       destinationHazardTier: bestCandidate.facilityHazardTier,
       destinationHazardScore: bestCandidate.facilityHazardScore,
       destinationSafetyStatus: safetyStatus,
@@ -173,7 +178,9 @@ export function selectSafeHaven(
   }
 
   const rationale = bestCandidate
-    ? `Selected '${bestCandidate.name}' (${bestCandidate.facilityRole.replace(/_/g, " ")}) as ${candidateStatus === "PREFERRED_CANDIDATE" ? "preferred safe haven" : "conditional fallback"}. Destination validated outside active hazard zone; ${bestCandidate.routeDistanceKm ?? bestCandidate.straightLineDistanceKm} km from origin.`
+    ? destinationSafety.destinationSafetyStatus === "CONDITIONAL"
+      ? `Selected '${bestCandidate.name}' (${bestCandidate.facilityRole.replace(/_/g, " ")}) as conditional fallback (outside direct critical hazard conflict; field verification required; ${bestCandidate.routeDistanceKm ?? bestCandidate.straightLineDistanceKm} km from origin).`
+      : `Selected '${bestCandidate.name}' (${bestCandidate.facilityRole.replace(/_/g, " ")}) as preferred safe haven. Destination validated outside active hazard zone; ${bestCandidate.routeDistanceKm ?? bestCandidate.straightLineDistanceKm} km from origin.`
     : "No suitable safe-haven destination could be verified outside the active hazard zone.";
 
   return {

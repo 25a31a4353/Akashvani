@@ -53,39 +53,48 @@ const HAZARD_TYPE_KEYWORDS: Record<string, string[]> = {
   EXTREME_HEAT: [
     "heat", "heatwave", "drought", "desertification", "arid",
   ],
+  DROUGHT: [
+    "drought", "arid", "desertification", "water scarcity", "heat", "heatwave",
+  ],
+  EXTREME_RAINFALL: [
+    "rain", "rainfall", "deluge", "flash flood", "torrential", "waterlogging", "flood", "cloudburst",
+  ],
   SEISMIC: [
     "seismic", "earthquake",
   ],
 };
 
 /**
- * Determine the dominant hazard keyword set for a district classification.
- * RED zone: use all hazard types for broader matching.
- * ORANGE zone: use all.
- * GREEN zone: minimal — heat/drought only (for completeness).
+ * Determine the dominant hazard keyword set for a hazard classification + primary hazard hint.
+ * - UNAVAILABLE / missing classification -> [] (preserves UNKNOWN exposure).
+ * - GREEN baseline -> [] (routine monitoring only; no active emergency hazard footprint).
+ * - RED / ORANGE without a recognized primaryHazardHint -> [] (never wildcard-match all hazards).
  */
 function getHazardKeywords(
   hazardClassification: "RED" | "ORANGE" | "GREEN" | "UNAVAILABLE",
   primaryHazardHint?: string
 ): string[] {
-  if (hazardClassification === "UNAVAILABLE") return [];
-
-  // If we have a hint about primary hazard type, prioritize it
-  if (primaryHazardHint && HAZARD_TYPE_KEYWORDS[primaryHazardHint]) {
-    const primary = HAZARD_TYPE_KEYWORDS[primaryHazardHint] ?? [];
-    // Also include flood as secondary for RED zones (frequently co-occurring)
-    if (hazardClassification === "RED") {
-      return [...primary, ...( HAZARD_TYPE_KEYWORDS.FLOOD ?? [])];
-    }
-    return primary;
+  if (hazardClassification === "UNAVAILABLE" || hazardClassification === "GREEN") {
+    return [];
   }
 
-  // Without hint: use all keywords for RED/ORANGE; minimal for GREEN
-  if (hazardClassification === "RED" || hazardClassification === "ORANGE") {
-    return Object.values(HAZARD_TYPE_KEYWORDS).flat();
+  const normalizedHint = primaryHazardHint?.trim().toUpperCase();
+  if (!normalizedHint || !HAZARD_TYPE_KEYWORDS[normalizedHint]) {
+    return [];
   }
-  // GREEN zone — still check
-  return Object.values(HAZARD_TYPE_KEYWORDS).flat();
+
+  const primary = HAZARD_TYPE_KEYWORDS[normalizedHint] ?? [];
+  // Include fluvial flood keywords as secondary for RED acute non-arid/non-seismic hazards
+  if (
+    hazardClassification === "RED" &&
+    normalizedHint !== "FLOOD" &&
+    normalizedHint !== "EXTREME_HEAT" &&
+    normalizedHint !== "DROUGHT" &&
+    normalizedHint !== "SEISMIC"
+  ) {
+    return [...primary, ...(HAZARD_TYPE_KEYWORDS.FLOOD ?? [])];
+  }
+  return primary;
 }
 
 // ─── Per-habitation exposure classification ───────────────────────────────────
