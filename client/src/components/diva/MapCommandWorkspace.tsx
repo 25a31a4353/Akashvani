@@ -11,6 +11,7 @@ import { IndiaLocationSearch } from "./IndiaLocationSearch";
 import { buildLocationPlanningCorridor, buildRelocationRoute, buildSelectedLocationSummary, formatMapMetric, getRecommendedSite, mapRiskColor } from "./mapCommandUi";
 import { PS191DecisionPanel } from "./PS191DecisionPanel";
 import { lookupRealDistrict } from "./SelectedLocationDecisionPanels";
+import { formatHazardLabel, resolveCanonicalDecisionState } from "./canonicalDecisionUi";
 import { IndiaOverviewLayerControls } from "./IndiaOverviewLayerControls";
 import { VERIFIED_ROAD_CORRIDORS } from "@shared/verifiedRoadCorridors";
 import { LanguageSelector } from "@/components/LanguageSelector";
@@ -37,20 +38,25 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
 
   const selectedContext = indiaContext;
+  const canonicalState = resolveCanonicalDecisionState(selectedContext);
   const selectedLocation = selectedContext?.location ?? indiaLocation;
   const selectedSummary = selectedContext ? buildSelectedLocationSummary(selectedContext) : null;
   const isSearchContext = Boolean(selectedContext);
   const recommendedSite = getRecommendedSite(analysis);
-  const risk = selectedContext?.screening.riskScore ?? analysis.overallRisk;
-  const riskLabel = selectedContext?.screening.riskLevel ?? analysis.riskLevel;
+  const canonicalDecision = selectedContext?.decision;
+  const hasCanonical = Boolean(canonicalDecision?.hazardAssessment);
+  const risk = hasCanonical ? (canonicalState.hazardScore ?? 0) : (selectedContext?.screening.riskScore ?? analysis.overallRisk);
+  const riskLabel = hasCanonical
+    ? (canonicalState.hazardTier === "RED" ? "Critical" : canonicalState.hazardTier === "ORANGE" ? "High" : canonicalState.hazardTier === "GREEN" ? "Low" : "Moderate")
+    : (selectedContext?.screening.riskLevel ?? analysis.riskLevel);
   const stateLabel = selectedLocation?.address.state ?? area.state.split(",")[0];
   const districtLabel = selectedContext && (selectedLocation.category === "State" || selectedLocation.category === "Place") ? `${selectedLocation.category} extent` : selectedLocation.address.district ?? selectedLocation.address.city ?? selectedLocation.address.locality ?? area.district;
   const panelLocationName = selectedContext ? selectedLocation.name : area.name;
   const panelDistrict = selectedContext ? districtLabel : area.district;
   const panelState = selectedContext ? stateLabel : area.state;
   const panelLocationKind = selectedContext ? selectedLocation.category : "Assessment area";
-  const priorityLabel = selectedContext?.screening.priority ?? analysis.relocationPriority;
-  const actionLabel = selectedContext?.screening.hazardContext ?? analysis.recommendedAction;
+  const priorityLabel = hasCanonical ? canonicalState.priorityScoreText : (selectedContext?.screening.priority ?? analysis.relocationPriority);
+  const actionLabel = hasCanonical ? canonicalState.primaryDriverReason : (selectedContext?.screening.hazardContext ?? analysis.recommendedAction);
 
   const stateFilter = selectedLocation?.address?.state ?? selectedContext?.location?.address?.state ?? null;
   const realDistrict = lookupRealDistrict(
@@ -60,47 +66,49 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
   );
 
   // Canonical ResQ Decision references (Phase 2 & 16 Invariant)
-  const canonicalDecision = selectedContext?.decision;
   const isGreenBaseline = canonicalDecision?.hazardAssessment?.tier === "GREEN";
   const canonicalOriginMarker = canonicalDecision?.mapState?.originMarker;
   const canonicalDestinationMarker = canonicalDecision?.mapState?.destinationMarker;
   const canonicalRouteData = canonicalDecision?.mapState?.route;
 
+  const mapDestSuitability = (status?: string) =>
+    status === "SAFE" ? "PREFERRED" : status === "CONDITIONAL" ? "CONDITIONAL" : status === "UNSAFE" ? "UNSUITABLE" : "UNKNOWN";
+
   const canonicalOrigin = selectedContext?.decision?.exposureAssessment?.selectedOriginHabitation ? {
     name: selectedContext.decision.exposureAssessment.selectedOriginHabitation.name,
     latitude: selectedContext.decision.exposureAssessment.selectedOriginHabitation.latitude,
     longitude: selectedContext.decision.exposureAssessment.selectedOriginHabitation.longitude,
-    exposureLevel: selectedContext.decision.exposureAssessment.selectedOriginHabitation.exposureLevel ?? (risk >= 70 ? "CRITICAL" : "HIGH"),
+    exposureLevel: selectedContext.decision.exposureAssessment.selectedOriginHabitation.exposureLevel ?? canonicalState.hazardTier,
     population: selectedContext.decision.exposureAssessment.selectedOriginHabitation.population,
     hazardType: selectedContext.decision.exposureAssessment.selectedOriginHabitation.hazardType ?? selectedContext.decision.hazardAssessment.primaryHazard,
-    insideHazardZone: true,
+    insideHazardZone: selectedContext.decision.exposureAssessment.selectedOriginHabitation.insideHazardZone,
   } : (canonicalOriginMarker ? {
     name: canonicalOriginMarker.label,
     latitude: canonicalOriginMarker.coordinates[1],
     longitude: canonicalOriginMarker.coordinates[0],
-    exposureLevel: canonicalOriginMarker.exposureLevel ?? (risk >= 70 ? "CRITICAL" : "HIGH"),
+    exposureLevel: canonicalOriginMarker.exposureLevel ?? canonicalState.hazardTier,
     population: canonicalOriginMarker.population,
-    hazardType: canonicalDecision?.mapState?.primaryHazard ?? "Red Zone Exposure",
-    insideHazardZone: true,
+    hazardType: canonicalDecision?.mapState?.primaryHazard ?? "Multi-Hazard Screening",
+    insideHazardZone: !isGreenBaseline,
   } : null);
 
   const canonicalDestination = selectedContext?.decision?.relocationAssessment?.bestCandidate ? {
     name: selectedContext.decision.relocationAssessment.bestCandidate.name,
     facilityRole: selectedContext.decision.relocationAssessment.bestCandidate.facilityRole,
-    relocationSuitability: selectedContext.decision.relocationAssessment.destinationSafety?.destinationSafetyStatus === "SAFE" ? "PREFERRED" : "CONDITIONAL",
+    relocationSuitability: mapDestSuitability(selectedContext.decision.relocationAssessment.destinationSafety?.destinationSafetyStatus),
     latitude: selectedContext.decision.relocationAssessment.bestCandidate.latitude,
     longitude: selectedContext.decision.relocationAssessment.bestCandidate.longitude,
     capacity: selectedContext.decision.relocationAssessment.bestCandidate.capacity,
   } : (canonicalDestinationMarker ? {
     name: canonicalDestinationMarker.label,
     facilityRole: canonicalDestinationMarker.role,
-    relocationSuitability: canonicalDestinationMarker.safetyStatus === "SAFE" ? "PREFERRED" : "CONDITIONAL",
+    relocationSuitability: mapDestSuitability(canonicalDestinationMarker.safetyStatus),
     latitude: canonicalDestinationMarker.coordinates[1],
     longitude: canonicalDestinationMarker.coordinates[0],
     capacity: canonicalDestinationMarker.capacity,
   } : null);
 
-  const canonicalRoute = canonicalRouteData && canonicalRouteData.coordinates && canonicalRouteData.coordinates.length > 0 ? {
+  const canonicalRoute = canonicalRouteData && canonicalRouteData.coordinates && canonicalRouteData.coordinates.length > 0 && canonicalRouteData.isRoadRoute ? {
     coordinates: canonicalRouteData.coordinates,
     destinationLabel: canonicalDestination?.name ?? "Safe Relocation Haven",
     originLabel: canonicalOrigin?.name ?? "Vulnerable Origin",
@@ -110,7 +118,7 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
     sourceNote: canonicalRouteData.displayBadge,
   } : undefined;
 
-  // Habitations query for the selected district/coords (only enabled when realDistrict exists)
+  // Habitations query for the selected district/coords (only when canonical decision absent)
   const habitationsQuery = trpc.diva.hazards.habitations.useQuery(
     {
       latitude: selectedLocation.latitude,
@@ -119,51 +127,53 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
       stateCode: realDistrict?.stateCode,
       radiusKm: 35,
     },
-    { enabled: Boolean(selectedLocation && realDistrict), staleTime: 10 * 60 * 1000 }
+    { enabled: Boolean(!hasCanonical && selectedLocation && realDistrict), staleTime: 10 * 60 * 1000 }
   );
 
-  // Relocation recommendation query for the selected district (only enabled when realDistrict exists)
+  // Relocation recommendation query for the selected district (only when canonical decision absent)
   const relocationQuery = trpc.diva.hazards.relocation.useQuery(
     {
       districtId: realDistrict?.id || "",
       stateCode: realDistrict?.stateCode,
       radiusKm: 35,
     },
-    { enabled: Boolean(realDistrict?.id), staleTime: 10 * 60 * 1000 }
+    { enabled: Boolean(!hasCanonical && realDistrict?.id), staleTime: 10 * 60 * 1000 }
   );
 
-  // Identify highest priority exposed habitation with valid coordinates in Red Zone
+  // Identify highest priority exposed habitation with valid coordinates
   const habitationsList = habitationsQuery.data ?? [];
   const exposedHabitations = habitationsList.filter((h: any) => h.insideHazardZone && h.latitude != null && h.longitude != null);
   const selectedVulnerableHabitation = canonicalOrigin ?? exposedHabitations[0] ?? habitationsList.find((h: any) => h.latitude != null && h.longitude != null) ?? (selectedLocation ? {
     name: `${selectedLocation.name} (Screened Origin)`,
     latitude: selectedLocation.latitude,
     longitude: selectedLocation.longitude,
-    exposureLevel: risk >= 70 ? "CRITICAL" : "HIGH",
+    exposureLevel: canonicalState.hazardTier,
     population: selectedContext?.decision?.exposureAssessment?.populationValue ?? selectedLocation.population ?? null,
-    hazardType: selectedContext?.decision?.hazardAssessment?.primaryHazard ?? (selectedLocation.category ? `${selectedLocation.category} Hazard Exposure` : "Multi-Hazard Red Zone"),
-    insideHazardZone: true,
+    hazardType: selectedContext?.decision?.hazardAssessment?.primaryHazard ?? (selectedLocation.category ? `${selectedLocation.category} Hazard Exposure` : "Multi-Hazard Screening"),
+    insideHazardZone: !isGreenBaseline,
   } : null);
 
   const origLat = selectedVulnerableHabitation?.latitude ?? 0;
   const origLon = selectedVulnerableHabitation?.longitude ?? 0;
 
-  // Only match pre-verified corridors if habitation is within tolerance AND state matches
-  const matchedCorridor = selectedVulnerableHabitation && realDistrict
+  // Only match pre-verified corridors when canonical decision is absent
+  const matchedCorridor = !hasCanonical && selectedVulnerableHabitation && realDistrict
     ? VERIFIED_ROAD_CORRIDORS.find(c => {
         const d = Math.hypot((c.matchLat - origLat) * 111, (c.matchLon - origLon) * 111 * Math.cos((origLat * Math.PI) / 180));
         return d <= c.toleranceKm;
       })
     : null;
 
-  // Identify recommended relocation destination facility in Green Zone (no fake coordinates)
+  // Identify recommended relocation destination facility (canonical decision is strictly authoritative when present)
   const relRec = (relocationQuery.data && realDistrict && relocationQuery.data.sourceAreaId?.toLowerCase() === realDistrict.id.toLowerCase())
     ? relocationQuery.data
     : null;
 
   const destinationCandidate = isGreenBaseline
     ? null
-    : (canonicalDestination ?? relRec?.bestCandidate ?? (relRec?.conditionalAlternatives ?? []).find((f: any) => f.latitude != null && f.longitude != null) ?? (relRec?.nearestFacilities ?? []).find((f: any) => f.relocationSuitability !== "UNSUITABLE" && f.facilityRole !== "HOSPITAL_MEDICAL_SUPPORT" && f.latitude != null && f.longitude != null) ?? (matchedCorridor ? {
+    : hasCanonical
+    ? canonicalDestination
+    : (relRec?.bestCandidate ?? (relRec?.conditionalAlternatives ?? []).find((f: any) => f.latitude != null && f.longitude != null) ?? (relRec?.nearestFacilities ?? []).find((f: any) => f.relocationSuitability !== "UNSUITABLE" && f.facilityRole !== "HOSPITAL_MEDICAL_SUPPORT" && f.latitude != null && f.longitude != null) ?? (matchedCorridor ? {
         name: matchedCorridor.destName,
         facilityRole: "RELIEF_CENTRE",
         relocationSuitability: "PREFERRED",
@@ -183,7 +193,7 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
     destinationCandidate.latitude != null && destinationCandidate.longitude != null &&
     straightDistKm <= 150;
 
-  // Fetch verified OSRM evacuation road route
+  // Fetch verified OSRM evacuation road route only when canonical decision is absent
   const routeQuery = trpc.diva.hazards.evacuationRoute.useQuery(
     {
       originLat: selectedVulnerableHabitation?.latitude ?? 0,
@@ -195,6 +205,8 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
     },
     {
       enabled: Boolean(
+        !hasCanonical &&
+        !isGreenBaseline &&
         !canonicalRoute &&
         isCandidateNearby &&
         selectedVulnerableHabitation &&
@@ -208,25 +220,27 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
     }
   );
 
-  const verifiedRoadRoute = canonicalRoute ?? (
-    routeQuery.data && routeQuery.data.status === "OK" && routeQuery.data.coordinates.length > 0 ? {
-      coordinates: routeQuery.data.coordinates,
-      destinationLabel: destinationCandidate?.name ?? "Green Zone Safe Haven",
-      originLabel: selectedVulnerableHabitation?.name ?? "Red Zone Origin",
-      distanceKm: routeQuery.data.routeDistanceKm ?? calcDistKm,
-      travelTimeMinutes: routeQuery.data.travelTimeMinutes ?? calcMinutes,
-      isRoadRoute: true,
-      sourceNote: routeQuery.data.note,
-    } : (matchedCorridor ? {
-      coordinates: matchedCorridor.coordinates,
-      destinationLabel: destinationCandidate?.name ?? matchedCorridor.destName,
-      originLabel: selectedVulnerableHabitation?.name ?? "Vulnerable Habitation",
-      distanceKm: matchedCorridor.distanceKm,
-      travelTimeMinutes: matchedCorridor.travelTimeMinutes,
-      isRoadRoute: true,
-      sourceNote: `Verified turn-by-turn road route (${matchedCorridor.districtName}): ${matchedCorridor.distanceKm} km (~${matchedCorridor.travelTimeMinutes} min). Roadway network geometry.`,
-    } : undefined)
-  );
+  const verifiedRoadRoute = hasCanonical
+    ? canonicalRoute
+    : (
+        routeQuery.data && routeQuery.data.status === "OK" && routeQuery.data.coordinates.length > 0 ? {
+          coordinates: routeQuery.data.coordinates,
+          destinationLabel: destinationCandidate?.name ?? "Green Zone Safe Haven",
+          originLabel: selectedVulnerableHabitation?.name ?? "Red Zone Origin",
+          distanceKm: routeQuery.data.routeDistanceKm ?? calcDistKm,
+          travelTimeMinutes: routeQuery.data.travelTimeMinutes ?? calcMinutes,
+          isRoadRoute: true,
+          sourceNote: routeQuery.data.note,
+        } : (matchedCorridor ? {
+          coordinates: matchedCorridor.coordinates,
+          destinationLabel: destinationCandidate?.name ?? matchedCorridor.destName,
+          originLabel: selectedVulnerableHabitation?.name ?? "Vulnerable Habitation",
+          distanceKm: matchedCorridor.distanceKm,
+          travelTimeMinutes: matchedCorridor.travelTimeMinutes,
+          isRoadRoute: true,
+          sourceNote: `Verified turn-by-turn road route (${matchedCorridor.districtName}): ${matchedCorridor.distanceKm} km (~${matchedCorridor.travelTimeMinutes} min). Roadway network geometry.`,
+        } : undefined)
+      );
 
   const relocationOrigin = selectedVulnerableHabitation ? {
     latitude: selectedVulnerableHabitation.latitude,
@@ -248,8 +262,8 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
 
   const commandLayers: Record<string, boolean> = { ...layers, routes: true, redZones: true, liveRadar: Boolean(layers.liveRadar) };
 
-  // Direct geometric planning corridor when OSRM route is unavailable but origin + destination exist within local perimeter.
-  const planningCorridorFallback = !isGreenBaseline && !verifiedRoadRoute && isCandidateNearby && selectedVulnerableHabitation && destinationCandidate &&
+  // Direct geometric planning corridor fallback ONLY when canonical decision is absent
+  const planningCorridorFallback = !hasCanonical && !isGreenBaseline && !verifiedRoadRoute && isCandidateNearby && selectedVulnerableHabitation && destinationCandidate &&
     selectedVulnerableHabitation.latitude != null && destinationCandidate.latitude != null ? {
       coordinates: [
         [origLon, origLat],
@@ -257,11 +271,11 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
       ],
       destinationLabel: destinationCandidate.name,
       originLabel: selectedVulnerableHabitation.name,
-      distanceKm: calcDistKm,
-      travelTimeMinutes: calcMinutes,
+      distanceKm: Math.round(straightDistKm * 10) / 10,
+      travelTimeMinutes: null,
       isRoadRoute: false,
       isPlanningCorridor: true as const,
-      sourceNote: `Direct geometric planning corridor (${calcDistKm} km). Roadway routing unavailable from OSRM.`,
+      sourceNote: `Direct geometric distance (${Math.round(straightDistKm * 10) / 10} km). Roadway routing unavailable from OSRM.`,
     } : undefined;
 
   const commandData: MapData = {
@@ -369,12 +383,12 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
         </div>
         {isLayersOpen && <div className="absolute left-1/2 top-[124px] z-30 w-[268px] max-h-[460px] overflow-y-auto -translate-x-1/2 rounded-xl border border-[#3e5c65] bg-[#0b1d26]/96 p-3 shadow-2xl backdrop-blur-md"><div className="flex items-center justify-between"><p className="text-[11px] font-bold text-[#e6f3ef]">Map layers</p><span className="rounded bg-[#173d3d] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#84d58d]">Live view</span></div><div className="mt-2 [&_label]:text-[#bdd0d4] [&_label:hover]:text-white [&_div]:text-[#6c8c96]"><IndiaOverviewLayerControls layers={commandLayers} onChange={(id, enabled) => onLayerChange(id, enabled)} /></div><div className="mt-2 border-t border-[#25404a] pt-2"><div className="grid grid-cols-2 gap-1 rounded-md bg-[#102832] p-1"><button onClick={() => onBaseStyleChange("muted")} className={cn("rounded px-2 py-1 text-[9px] font-semibold", baseStyle === "muted" ? "bg-[#315159] text-white" : "text-[#8fa9af]")}>Muted</button><button onClick={() => onBaseStyleChange("terrain")} className={cn("rounded px-2 py-1 text-[9px] font-semibold", baseStyle === "terrain" ? "bg-[#315159] text-white" : "text-[#8fa9af]")}>Terrain</button></div><div className="mt-2 flex items-center justify-between text-[9px] text-[#8fa9af]"><span>Overlay opacity</span><span>{Math.round(opacity * 100)}%</span></div><Slider value={[opacity * 100]} min={25} max={100} step={5} onValueChange={values => onOpacityChange((values[0] ?? 90) / 100)} className="mt-2" aria-label="Map overlay opacity" /></div></div>}
         {isLegendOpen && <div className="absolute left-1/2 top-[124px] z-30 w-[228px] -translate-x-1/2 rounded-xl border border-[#3e5c65] bg-[#0b1d26]/96 p-3 shadow-2xl backdrop-blur-md"><p className="text-[11px] font-bold text-[#e6f3ef]">Active legend</p><div className="mt-2 space-y-2 text-[10px] text-[#bdd0d4]"><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#c62828]" />RED (Critical red zone)</div><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#e65100]" />ORANGE (Attention required)</div><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#2e7d32]" />GREEN (Low assessed risk)</div><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#ea580c]" />📍 Vulnerable habitation</div><div className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#16a34a]" />🟢 Safe destination</div></div></div>}
-        <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden rounded-lg border border-[#405a63] bg-[#0b1e27]/88 px-2.5 py-2 text-[10px] text-[#c9d9dc] shadow-xl backdrop-blur-md sm:block"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#ff3d43]" />{isSearchContext ? "Screening risk" : `${riskLabel} analytical risk`} <strong className="text-white">{selectedSummary?.risk ?? `${risk}/100`}</strong></div><div className="mt-1 text-[9px] text-[#8da6ad]">{isSearchContext ? `${selectedLocation.category} · ${selectedLocation.population == null ? "Population unavailable" : `${formatMapMetric(selectedLocation.population)} population reported`}` : `${area.primaryHazard} · ${formatMapMetric(area.population)} people in assessment extent`}</div></div>
+        <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden rounded-lg border border-[#405a63] bg-[#0b1e27]/88 px-2.5 py-2 text-[10px] text-[#c9d9dc] shadow-xl backdrop-blur-md sm:block"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: hasCanonical ? (canonicalState.hazardTier === "RED" ? "#ff3d43" : canonicalState.hazardTier === "ORANGE" ? "#ff8a20" : canonicalState.hazardTier === "GREEN" ? "#43c95b" : "#94a3b8") : "#ff3d43" }} />{isSearchContext ? (hasCanonical ? `Hazard tier (${formatHazardLabel(canonicalState.primaryHazard)})` : "Screening risk") : `${riskLabel} analytical risk`} <strong className="text-white">{selectedSummary?.risk ?? `${risk}/100`}</strong></div><div className="mt-1 text-[9px] text-[#8da6ad]">{isSearchContext ? `${selectedLocation.category} · ${selectedLocation.population == null ? "Population unavailable" : `${formatMapMetric(selectedLocation.population)} population reported`}` : `${area.primaryHazard} · ${formatMapMetric(area.population)} people in assessment extent`}</div></div>
       </main>
 
       <aside className="relative z-30 border-l border-[#203742] bg-[#071722] lg:min-h-screen overflow-y-auto">
         <div className="flex h-full flex-col"><div className="border-b border-[#203742] p-4 sm:p-5"><div className="flex items-start gap-2.5"><div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#352873] text-[#c6b9ff]"><Bot className="h-4 w-4" /></div><div><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#b8a8ff]">{isSearchContext ? "Location summary" : "Relocation plan"}</p></div></div><h1 className="mt-6 text-[21px] font-semibold tracking-tight text-white">{selectedSummary?.title ?? `Village: ${area.name}`}</h1><p className="mt-1 text-[11px] text-[#8ea8af]">{selectedSummary?.subtitle ?? `${panelDistrict} · ${panelState} · DIVA-${selectedId}`}</p></div>
-          <div className="p-4 sm:p-5"><div className="rounded-lg border border-[#1f3741] bg-[#091b25] px-3"><MetricRow icon={ShieldAlert} label={isSearchContext ? "Screening risk" : "Risk"} value={selectedSummary?.risk ?? `${risk}/100`} tone={risk >= 70 ? "red" : risk >= 50 ? "orange" : "green"} />{isSearchContext ? <><MetricRow icon={Users} label="Population" value={selectedSummary?.population ?? formatMapMetric(area.population)} /><MetricRow icon={CloudSun} label="Current weather" value={selectedSummary?.temperature ?? "Unavailable"} /><MetricRow icon={Sparkles} label="Air quality" value={selectedSummary?.airQuality ?? "Unavailable"} /></> : <><MetricRow icon={Users} label="Population" value={formatMapMetric(area.population)} /><MetricRow icon={Users} label="Vulnerable" value={formatMapMetric(area.vulnerablePopulation)} tone="orange" /></>}</div>
+          <div className="p-4 sm:p-5"><div className="rounded-lg border border-[#1f3741] bg-[#091b25] px-3"><MetricRow icon={ShieldAlert} label={isSearchContext ? (hasCanonical ? "Hazard tier" : "Screening risk") : "Risk"} value={selectedSummary?.risk ?? `${risk}/100`} tone={hasCanonical ? (canonicalState.hazardTier === "RED" ? "red" : canonicalState.hazardTier === "ORANGE" ? "orange" : canonicalState.hazardTier === "GREEN" ? "green" : "neutral") : (risk >= 70 ? "red" : risk >= 50 ? "orange" : "green")} />{isSearchContext ? <><MetricRow icon={Users} label="Population" value={selectedSummary?.population ?? formatMapMetric(area.population)} /><MetricRow icon={CloudSun} label="Current weather" value={selectedSummary?.temperature ?? "Unavailable"} /><MetricRow icon={Sparkles} label="Air quality" value={selectedSummary?.airQuality ?? "Unavailable"} /></> : <><MetricRow icon={Users} label="Population" value={formatMapMetric(area.population)} /><MetricRow icon={Users} label="Vulnerable" value={formatMapMetric(area.vulnerablePopulation)} tone="orange" /></>}</div>
             {isSearchContext ? <div className="mt-4 rounded-lg border border-[#1f3741] bg-[#091b25] px-3"><MetricRow icon={MapPin} label="Selected place" value={selectedLocation.category} /><MetricRow icon={CloudSun} label="Current precipitation" value={selectedSummary?.precipitation ?? "Unavailable"} /><MetricRow icon={Wind} label="Next-day forecast" value={selectedSummary?.nextForecast ?? "Unavailable"} /><MetricRow icon={Building2} label="Mapped facilities" value={selectedSummary?.facilityCount ?? "Unavailable"} /></div> : <div className="mt-4 rounded-lg border border-[#1f3741] bg-[#091b25] px-3"><MetricRow icon={MapPin} label="Recommended site" value={recommendedSite?.name ?? "Pending"} tone="green" /><MetricRow icon={Building2} label="Available capacity" value={recommendedSite ? formatMapMetric(recommendedSite.availableCapacity) : "—"} /><MetricRow icon={ArrowRight} label="Service access" value={recommendedSite ? `${recommendedSite.serviceAccess}/100` : "—"} /><MetricRow icon={Check} label="Suitability" value={recommendedSite ? `${recommendedSite.suitability}%` : "—"} tone="green" /></div>}
             
             {/* Visual Evacuation Decision Flow Card */}
@@ -392,28 +406,46 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
                     <p className="text-[10px] text-[#8ea8af]">
                       {selectedVulnerableHabitation?.population != null
                         ? `Census 2011: ${selectedVulnerableHabitation.population.toLocaleString("en-IN")} people`
-                        : "Census population unverified"} · {selectedVulnerableHabitation?.exposureLevel ?? "Exposed"}
+                        : "Census population unverified"} · {selectedVulnerableHabitation?.exposureLevel ?? canonicalState.hazardTier}
                     </p>
                   </div>
                 </div>
                 <div className="ml-2 pl-2 border-l border-[#203742] py-0.5 text-[10px] text-[#6d8a94]">
-                  Assessed Risk Zone: <strong className={cn(risk >= 70 ? "text-[#f87171]" : risk >= 40 ? "text-[#fb923c]" : "text-[#4ade80]")}>{risk >= 70 ? "RED (Critical)" : risk >= 40 ? "ORANGE (Attention required)" : "GREEN (Low assessed concern)"}</strong>
+                  Assessed Risk Zone:{" "}
+                  <strong className={cn(
+                    canonicalState.hazardTier === "RED" ? "text-[#f87171]" :
+                    canonicalState.hazardTier === "ORANGE" ? "text-[#fb923c]" :
+                    canonicalState.hazardTier === "GREEN" ? "text-[#4ade80]" :
+                    "text-[#94a3b8]"
+                  )}>
+                    {canonicalState.hazardTier} ({canonicalState.hazardScore ?? "—"}/100) · {formatHazardLabel(canonicalState.primaryHazard)}
+                  </strong>
                 </div>
                 <div className="flex items-start gap-2">
-                  <span className="text-[#16a34a]">🟢</span>
+                  <span className="text-[#16a34a]">{isGreenBaseline ? "✅" : canonicalState.destinationSafetyStatus === "CONDITIONAL" ? "🟠" : "🟢"}</span>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-white truncate">
-                      {destinationCandidate?.name ?? (relRec?.candidateStatus === "NO_CANDIDATE" ? "No verified candidate" : "Searching candidates…")}
+                      {isGreenBaseline
+                        ? "Relocation Not Required (GREEN)"
+                        : (destinationCandidate?.name ?? (relRec?.candidateStatus === "NO_CANDIDATE" ? "No verified candidate" : "No verified shelter"))}
                     </p>
                     <p className="text-[10px] text-[#8ea8af]">
-                      {destinationCandidate ? `${destinationCandidate.facilityRole.replace(/_/g, " ")} · ${destinationCandidate.relocationSuitability}` : "No verified safe shelter in range"}
+                      {isGreenBaseline
+                        ? "Routine baseline monitoring only"
+                        : destinationCandidate
+                        ? `${destinationCandidate.facilityRole.replace(/_/g, " ")} · Safety: ${canonicalState.destinationSafetyStatus}`
+                        : "No verified safe shelter in range"}
                     </p>
                   </div>
                 </div>
               </div>
 
               <div className="mt-3 border-t border-[#1f3741] pt-2.5">
-                {routeQuery.isLoading ? (
+                {isGreenBaseline ? (
+                  <p className="text-[9.5px] font-medium text-[#4ade80]">
+                    0 Active Routes — Relocation not required under GREEN baseline conditions.
+                  </p>
+                ) : routeQuery.isLoading && !hasCanonical ? (
                   <div className="flex items-center gap-2 text-[10px] text-[#94a3b8]">
                     <Loader2 className="h-3 w-3 animate-spin text-[#38bdf8]" />
                     Calculating OSRM road route…
@@ -428,21 +460,30 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
                       Est. travel time: ~{verifiedRoadRoute.travelTimeMinutes} mins driving via OSRM
                     </p>
                   </div>
+                ) : canonicalState.routingStatus === "DIRECT_DISTANCE_FALLBACK" && canonicalState.routeDistanceKm != null ? (
+                  <div className="rounded-md bg-[#1e293b]/70 p-2 border border-[#475569]/60">
+                    <p className="text-[10px] font-semibold text-[#fbbf24]">
+                      {canonicalState.routeDistanceKm} km DIRECT DISTANCE (Not a road route)
+                    </p>
+                    <p className="mt-0.5 text-[9px] text-[#94a3b8]">
+                      OSRM road-network route unavailable — travel time not fabricated.
+                    </p>
+                  </div>
                 ) : (
                   <p className="text-[9px] text-[#78939b]">
-                    {destinationCandidate ? "Road-network routing service unavailable/timed out — travel time not fabricated." : "No safe candidate available for road routing."}
+                    {destinationCandidate ? "Road-network routing unavailable — travel time not fabricated." : "No safe candidate available for road routing."}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="mt-4 rounded-lg border border-[#1f3741] bg-[#091b25] px-3 py-3"><div className="flex items-center justify-between"><span className="text-[11px] text-[#b6c8cd]">Relocation priority</span><span className={cn("rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-[0.08em]", priorityLabel === "Immediate" || priorityLabel === "High" ? "bg-[#54242a] text-[#ff7b7d]" : priorityLabel === "Moderate" ? "bg-[#514321] text-[#ffd36a]" : "bg-[#183d2e] text-[#65d378]")}>{selectedSummary?.priority ?? priorityLabel}</span></div><div className="mt-3 flex items-center gap-2 text-[10px] text-[#8ea8af]"><span className="h-2 w-2 rounded-full" style={{ background: mapRiskColor(riskLabel) }} />{selectedSummary?.action ?? actionLabel}</div><p className="mt-3 border-t border-[#1f3741] pt-3 text-[9px] leading-relaxed text-[#78939b]">{commandData.relocationRoute?.sourceNote}</p></div>
+            <div className="mt-4 rounded-lg border border-[#1f3741] bg-[#091b25] px-3 py-3"><div className="flex items-center justify-between"><span className="text-[11px] text-[#b6c8cd]">Relocation priority</span><span className={cn("rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-[0.08em]", canonicalState.priorityLevel === "HIGH" ? "bg-[#54242a] text-[#ff7b7d]" : canonicalState.priorityLevel === "MEDIUM" ? "bg-[#514321] text-[#ffd36a]" : canonicalState.priorityLevel === "LOW" ? "bg-[#183d2e] text-[#65d378]" : "bg-[#1e293b] text-[#cbd5e1]")}>{selectedSummary?.priority ?? priorityLabel}</span></div><div className="mt-3 flex items-center gap-2 text-[10px] text-[#8ea8af]"><span className="h-2 w-2 rounded-full" style={{ background: hasCanonical ? (canonicalState.hazardTier === "RED" ? "#ff4a4f" : canonicalState.hazardTier === "ORANGE" ? "#ff8a20" : canonicalState.hazardTier === "GREEN" ? "#43c95b" : "#94a3b8") : mapRiskColor(riskLabel) }} />{selectedSummary?.action ?? actionLabel}</div><p className="mt-3 border-t border-[#1f3741] pt-3 text-[9px] leading-relaxed text-[#78939b]">{hasCanonical ? canonicalState.routeSubnoteText : commandData.relocationRoute?.sourceNote}</p></div>
             {realDistrict && (
               <div className="mt-4">
                 <PS191DecisionPanel
                   districtId={realDistrict.id}
                   districtName={realDistrict.name}
-                  classification={risk >= 70 ? "RED" : risk >= 40 ? "ORANGE" : "GREEN"}
+                  classification={canonicalState.hazardTier === "RED" ? "RED" : canonicalState.hazardTier === "ORANGE" ? "ORANGE" : canonicalState.hazardTier === "GREEN" ? "GREEN" : "UNAVAILABLE"}
                   stateCode={realDistrict.stateCode}
                   decision={selectedContext?.decision}
                 />

@@ -6,6 +6,12 @@ import { PS191DecisionPanel } from "./PS191DecisionPanel";
 import { AlertTriangle, Building2, CheckCircle2, ChevronDown, CloudSun, Compass, Droplets, FileText, MapPin, Mountain, ShieldAlert, Users, Wind, Layers } from "lucide-react";
 import React, { useState } from "react";
 import { cn } from "@/lib/utils";
+import {
+  canonicalPriorityBadgeClass,
+  canonicalTierBadgeClass,
+  formatHazardLabel,
+  resolveCanonicalDecisionState,
+} from "./canonicalDecisionUi";
 
 
 const REAL_DISTRICT_MAP: Record<string, { id: string; name: string; stateCode: string }> = {
@@ -154,11 +160,8 @@ function ContextStat({ label, value, detail, icon: Icon }: { label: string; valu
 
 export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocationContext }) {
   const { location, screening, environment, decision } = context;
-  const next = environment.forecast[0];
-  const geoScore = context.hazardProfile?.redZone.score ?? 50;
-
-  const effectiveTier = decision?.responsePriority.priorityLevel ?? (screening.priority === "Immediate" ? "RED" : screening.priority === "High" ? "ORANGE" : screening.priority === "Moderate" ? "YELLOW" : "GREEN");
-  const effectiveScore = decision?.responsePriority.priorityScore ?? screening.riskScore ?? 50;
+  const canonical = resolveCanonicalDecisionState(context);
+  const geoScore = canonical.hazardScore;
 
   return (
     <section data-testid="selected-location-priority-queue" className="mt-4 overflow-hidden rounded-2xl border border-[#c7e0e5] bg-white shadow-[0_12px_30px_rgba(28,55,70,0.05)]">
@@ -169,7 +172,7 @@ export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocat
           <p className="mt-0.5 text-[10px] text-[#738891]">Independent evaluation of physical vulnerability vs. real-time weather stress.</p>
         </div>
         <div className="flex items-center gap-2">
-          {decision ? (
+          {decision?.responsePriority ? (
             <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[9px] font-bold text-[#475569] border border-[#cbd5e1]">
               CANONICAL DECISION V2
             </span>
@@ -179,19 +182,16 @@ export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocat
             </span>
           )}
           <span className={cn(
-            "rounded-full px-2.5 py-1 text-[10px] font-bold",
-            effectiveTier === "HIGH" || effectiveTier === "RED" ? "bg-red-100 text-red-800 border border-red-200" :
-            effectiveTier === "MEDIUM" || effectiveTier === "ORANGE" ? "bg-orange-100 text-orange-800 border border-orange-200" :
-            effectiveTier === "LOW" || effectiveTier === "GREEN" ? "bg-emerald-100 text-emerald-800 border border-emerald-200" :
-            badgeClass(screening.priority)
+            "rounded-full border px-2.5 py-1 text-[10px] font-bold",
+            canonicalPriorityBadgeClass(canonical.priorityLevel)
           )}>
-            {effectiveTier} PRIORITY ({effectiveScore}/100)
+            {canonical.priorityBadgeText}{canonical.priorityScore !== null ? ` (${canonical.priorityScore}/100)` : ""}
           </span>
         </div>
       </div>
 
       {/* Canonical 5-Component Response Priority Breakdown (when available) */}
-      {decision && (
+      {decision?.responsePriority && (
         <div className="border-b border-[#e2edef] bg-[#f8fafc] p-3">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#334155]">
@@ -205,12 +205,18 @@ export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocat
             <div className="rounded-lg bg-white p-2 border border-[#e2e8f0]">
               <p className="text-[8px] font-bold uppercase text-[#64748b]">Hazard</p>
               <p className="mt-0.5 text-sm font-bold text-[#b91c1c]">{decision.responsePriority.components.hazardSeverity.normalizedValue}<span className="text-[9px] font-normal text-[#94a3b8]">/30</span></p>
-              <p className="text-[7.5px] text-[#64748b] truncate">{decision.hazardAssessment.primaryHazard}</p>
+              <p className="text-[7.5px] text-[#64748b] truncate">{formatHazardLabel(canonical.primaryHazard)}</p>
             </div>
             <div className="rounded-lg bg-white p-2 border border-[#e2e8f0]">
               <p className="text-[8px] font-bold uppercase text-[#64748b]">Exposure</p>
               <p className="mt-0.5 text-sm font-bold text-[#b45309]">{decision.responsePriority.components.populationExposure.normalizedValue}<span className="text-[9px] font-normal text-[#94a3b8]">/20</span></p>
-              <p className="text-[7.5px] text-[#64748b] truncate">{decision.exposureAssessment.populationValue != null ? `${decision.exposureAssessment.populationValue.toLocaleString("en-IN")}` : "Unverified"}</p>
+              <p className="text-[7.5px] text-[#64748b] truncate">
+                {canonical.exposedPopulationEstimate != null
+                  ? `${canonical.exposedPopulationEstimate.toLocaleString("en-IN")} exposed`
+                  : canonical.isGreenBaseline
+                  ? "0 exposed (GREEN)"
+                  : "Unverified"}
+              </p>
             </div>
             <div className="rounded-lg bg-white p-2 border border-[#e2e8f0]">
               <p className="text-[8px] font-bold uppercase text-[#64748b]">Vulnerability</p>
@@ -220,7 +226,7 @@ export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocat
             <div className="rounded-lg bg-white p-2 border border-[#e2e8f0]">
               <p className="text-[8px] font-bold uppercase text-[#64748b]">Capacity Deficit</p>
               <p className="mt-0.5 text-sm font-bold text-[#059669]">{decision.responsePriority.components.capacityDeficit.normalizedValue}<span className="text-[9px] font-normal text-[#94a3b8]">/15</span></p>
-              <p className="text-[7.5px] text-[#64748b] truncate">{decision.capacityAssessment.capacityStatus}</p>
+              <p className="text-[7.5px] text-[#64748b] truncate">{canonical.capacityStatus.replace(/_/g, " ")}</p>
             </div>
             <div className="rounded-lg bg-white p-2 border border-[#e2e8f0]">
               <p className="text-[8px] font-bold uppercase text-[#64748b]">Accessibility</p>
@@ -232,18 +238,35 @@ export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocat
           <div className="mt-2 grid grid-cols-2 gap-2 text-[9px]">
             <div className="rounded bg-white p-2 border border-[#e2e8f0]">
               <span className="text-[#64748b] block font-medium">Verified Relocation Destination:</span>
-              <strong className="text-[#15803d] font-bold block truncate">{decision.relocationAssessment.bestCandidate?.name ?? "No verified haven"}</strong>
+              <strong className={cn(
+                "font-bold block truncate",
+                canonical.isGreenBaseline ? "text-[#15803d]" : canonical.bestCandidate ? "text-[#1e40af]" : "text-[#64748b]"
+              )}>
+                {canonical.isGreenBaseline
+                  ? "Relocation Not Required (GREEN)"
+                  : (canonical.bestCandidate?.name ?? "No verified haven")}
+              </strong>
               <span className={cn(
                 "inline-block mt-0.5 text-[8px] font-bold px-1.5 py-0.2 rounded",
-                decision.relocationAssessment.destinationSafety.destinationSafetyStatus === "SAFE" ? "bg-emerald-100 text-emerald-800" :
-                decision.relocationAssessment.destinationSafety.destinationSafetyStatus === "CONDITIONAL" ? "bg-amber-100 text-amber-800" :
-                "bg-rose-100 text-rose-800"
-              )}>Safety: {decision.relocationAssessment.destinationSafety.destinationSafetyStatus}</span>
+                canonical.destinationSafetyStatus === "SAFE" ? "bg-emerald-100 text-emerald-800" :
+                canonical.destinationSafetyStatus === "CONDITIONAL" ? "bg-amber-100 text-amber-800" :
+                canonical.destinationSafetyStatus === "UNSAFE" ? "bg-rose-100 text-rose-800" :
+                "bg-slate-100 text-slate-700"
+              )}>Safety: {canonical.destinationSafetyStatus}</span>
             </div>
             <div className="rounded bg-white p-2 border border-[#e2e8f0]">
               <span className="text-[#64748b] block font-medium">Road Route Navigation:</span>
-              <strong className="text-[#0284c7] font-bold block">{decision.routingAssessment.distanceKm ?? 0} km · {decision.routingAssessment.durationMinutes ?? 0} min</strong>
-              <span className="text-[8px] text-[#64748b] block truncate">{decision.routingAssessment.sourceNote}</span>
+              <strong className={cn(
+                "font-bold block",
+                canonical.routingStatus === "ROAD_ROUTE_VERIFIED"
+                  ? "text-[#0284c7]"
+                  : canonical.routingStatus === "GREEN_NOT_REQUIRED"
+                  ? "text-[#15803d]"
+                  : "text-[#b45309]"
+              )}>
+                {canonical.routeSummaryText}
+              </strong>
+              <span className="text-[8px] text-[#64748b] block truncate">{canonical.routeSubnoteText}</span>
             </div>
           </div>
         </div>
@@ -252,11 +275,16 @@ export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocat
       <div className="grid gap-px bg-[#e7eff1] sm:grid-cols-4">
         <div className="bg-white p-3">
           <div className="flex items-center justify-between">
-            <p className="text-[9px] font-bold uppercase text-[#84949d]">Geographic Vulnerability</p>
+            <p className="text-[9px] font-bold uppercase text-[#84949d]">Hazard Classification</p>
             <span className="text-[8px] font-bold text-[#b91c1c] bg-red-50 px-1 rounded">ISRO / GSI</span>
           </div>
-          <p className="mt-1 text-lg font-bold text-[#b91c1c]">{geoScore}<span className="text-xs font-normal text-[#94a3b8]">/100</span></p>
-          <p className="text-[9px] text-[#718792]">Structural terrain & seismic baseline (IS 1893)</p>
+          <p className="mt-1 text-lg font-bold text-[#b91c1c]">
+            {geoScore === null ? "—" : geoScore}
+            <span className="text-xs font-normal text-[#94a3b8]">/100</span>
+          </p>
+          <p className="text-[9px] text-[#718792]">
+            {canonical.hazardTier} ZONE · {formatHazardLabel(canonical.primaryHazard)}
+          </p>
         </div>
         <div className="bg-white p-3">
           <div className="flex items-center justify-between">
@@ -268,11 +296,11 @@ export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocat
         </div>
         <div className="bg-white p-3">
           <div className="flex items-center justify-between">
-            <p className="text-[9px] font-bold uppercase text-[#84949d]">Exposed Population</p>
+            <p className="text-[9px] font-bold uppercase text-[#84949d]">Area Population</p>
             <span className="text-[8px] font-bold text-[#059669] bg-emerald-50 px-1 rounded">Census</span>
           </div>
-          <p className="mt-1 text-lg font-bold text-[#264c60]">{location.population?.toLocaleString("en-IN") ?? "Unavailable"}</p>
-          <p className="text-[9px] text-[#718792]">{location.populationSource}</p>
+          <p className="mt-1 text-lg font-bold text-[#264c60]">{canonical.areaPopulation?.toLocaleString("en-IN") ?? "Unavailable"}</p>
+          <p className="text-[9px] text-[#718792]">{canonical.areaPopulationSource}</p>
         </div>
         <div className="bg-white p-3">
           <div className="flex items-center justify-between">
@@ -285,19 +313,21 @@ export function SelectedLocationPriorityQueue({ context }: { context: IndiaLocat
       </div>
       <div className="flex items-start gap-2 bg-[#f7fbfb] p-3 text-[10px] leading-relaxed text-[#627d88]">
         <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1d768c]" />
-        <span><strong>Triage Rationale:</strong> {decision ? decision.explanation.whyThisPriority : screening.hazardContext}</span>
+        <span><strong>Triage Rationale:</strong> {canonical.priorityExplanation}</span>
       </div>
     </section>
   );
 }
 
 export function SelectedLocationPriorityDecisionTable({ context }: { context: IndiaLocationContext }) {
-  const { location, screening, environment, decision } = context;
+  const { location, environment } = context;
+  const canonical = resolveCanonicalDecisionState(context);
   const next = environment.forecast[0];
-  const priorityLabel = decision?.responsePriority.priorityLevel ?? screening.priority;
-  const scoreDisplay = decision ? `${decision.responsePriority.priorityScore}/100` : (screening.riskScore === null ? "Unavailable" : `${screening.riskScore}/100`);
+  const scoreDisplay = canonical.priorityScore === null
+    ? "Unavailable"
+    : `${canonical.priorityScore}/100${canonical.isPriorityPreliminary ? " (Prelim.)" : ""}`;
 
-  return <section data-testid="selected-location-decision-table" className="mt-3 overflow-hidden rounded-2xl border border-[#c9e1e6] bg-white shadow-[0_10px_24px_rgba(28,55,70,0.04)]"><div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e3edef] p-3.5"><div><p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#1d788d]">Selected-area comparison row</p><p className="mt-0.5 text-[10px] text-[#718792]">Canonical decision object state from active India selection.</p></div><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${badgeClass(screening.priority)}`}>{priorityLabel.toUpperCase()}</span></div><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left"><thead className="bg-[#f6fafb]"><tr className="text-[9px] font-bold uppercase tracking-[.1em] text-[#82919b]"><th className="px-4 py-2.5">Selected area</th><th className="px-4 py-2.5">Priority</th><th className="px-4 py-2.5">Population</th><th className="px-4 py-2.5">Screening score</th><th className="px-4 py-2.5">Next forecast</th><th className="px-4 py-2.5">Status</th></tr></thead><tbody><tr data-testid="selected-location-decision-row" className="border-t border-[#edf1f2] text-xs"><td className="px-4 py-3"><p className="font-semibold text-[#2c6076]">{location.name}</p><p className="mt-0.5 text-[10px] text-[#7c8d96]">{location.category} · {location.address.state ?? "India"}</p></td><td className="px-4 py-3 font-semibold text-[#405d6d]">{priorityLabel}</td><td className="px-4 py-3 font-semibold text-[#405d6d]">{location.population?.toLocaleString("en-IN") ?? "Unavailable"}</td><td className="px-4 py-3 text-[#667b86]">{scoreDisplay}</td><td className="px-4 py-3 text-[#667b86]">{next ? `${next.temperatureMinC ?? "—"}–${next.temperatureMaxC ?? "—"}°C · ${next.precipitationProbability ?? "—"}% rain` : "Forecast unavailable"}</td><td className="px-4 py-3 text-[10px] text-[#667b86]">{environment.status}<br />Updated {environment.observedAt ? new Date(environment.observedAt).toLocaleString("en-IN") : "unavailable"}</td></tr></tbody></table></div></section>;
+  return <section data-testid="selected-location-decision-table" className="mt-3 overflow-hidden rounded-2xl border border-[#c9e1e6] bg-white shadow-[0_10px_24px_rgba(28,55,70,0.04)]"><div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e3edef] p-3.5"><div><p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#1d788d]">Selected-area comparison row</p><p className="mt-0.5 text-[10px] text-[#718792]">Canonical decision object state from active India selection.</p></div><span className={`rounded-full border px-2 py-1 text-[9px] font-bold ${canonicalPriorityBadgeClass(canonical.priorityLevel)}`}>{canonical.priorityBadgeText}</span></div><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left"><thead className="bg-[#f6fafb]"><tr className="text-[9px] font-bold uppercase tracking-[.1em] text-[#82919b]"><th className="px-4 py-2.5">Selected area</th><th className="px-4 py-2.5">Priority</th><th className="px-4 py-2.5">Population</th><th className="px-4 py-2.5">Screening score</th><th className="px-4 py-2.5">Next forecast</th><th className="px-4 py-2.5">Status</th></tr></thead><tbody><tr data-testid="selected-location-decision-row" className="border-t border-[#edf1f2] text-xs"><td className="px-4 py-3"><p className="font-semibold text-[#2c6076]">{location.name}</p><p className="mt-0.5 text-[10px] text-[#7c8d96]">{location.category} · {location.address.state ?? "India"}</p></td><td className="px-4 py-3 font-semibold text-[#405d6d]">{canonical.priorityLevel}</td><td className="px-4 py-3 font-semibold text-[#405d6d]">{canonical.areaPopulation?.toLocaleString("en-IN") ?? "Unavailable"}</td><td className="px-4 py-3 text-[#667b86]">{scoreDisplay}</td><td className="px-4 py-3 text-[#667b86]">{next ? `${next.temperatureMinC ?? "—"}–${next.temperatureMaxC ?? "—"}°C · ${next.precipitationProbability ?? "—"}% rain` : "Forecast unavailable"}</td><td className="px-4 py-3 text-[10px] text-[#667b86]">{environment.status}<br />Updated {environment.observedAt ? new Date(environment.observedAt).toLocaleString("en-IN") : "unavailable"}</td></tr></tbody></table></div></section>;
 }
 
 export function SelectedLocationForecast({ context }: { context: IndiaLocationContext }) {
@@ -396,6 +426,11 @@ function AccordionSection({
 
 export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { context: IndiaLocationContext; onOpenKeralaAssessment: () => void }) {
   const next = context.environment.forecast[0];
+  const canonical = resolveCanonicalDecisionState(context);
+  const hasCanonicalHazard = Boolean(context.decision?.hazardAssessment || context.hazardProfile);
+  const specificSeismic = context.decision?.hazardAssessment?.specificExposures?.seismic ?? context.hazardProfile?.seismic;
+  const specificLandslide = context.decision?.hazardAssessment?.specificExposures?.landslide ?? context.hazardProfile?.landslide;
+  const specificCyclone = context.decision?.hazardAssessment?.specificExposures?.cyclone ?? context.hazardProfile?.cyclone;
   const realDistrict = lookupRealDistrict(context.location.name, context.location.address.district, context.location.address.state);
 
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -447,8 +482,8 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
       <div className="border-b border-[#e2edef] p-4">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#1d788d]">Selected India location</p>
-          <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${badgeClass(context.screening.priority)}`}>
-            {context.screening.priority.toUpperCase()} PRIORITY
+          <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold ${canonicalPriorityBadgeClass(canonical.priorityLevel)}`}>
+            {canonical.priorityBadgeText}
           </span>
         </div>
         <h2 className="mt-1 text-lg font-bold tracking-tight text-[#193d53]">{context.location.name}</h2>
@@ -462,14 +497,26 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-px bg-[#e7edef]">
         <div className="bg-white px-3 py-2.5">
           <div className="flex items-center justify-between">
-            <p className="text-[8.5px] font-bold uppercase text-[#819099]">Geographic Vulnerability</p>
+            <p className="text-[8.5px] font-bold uppercase text-[#819099]">Hazard Classification</p>
             <span className="text-[7.5px] font-bold text-[#b91c1c] bg-red-50 px-1 rounded">ISRO / GSI</span>
           </div>
-          <p className="mt-0.5 text-sm font-bold text-[#b91c1c]">
-            {context.hazardProfile?.redZone.score ?? 50}<span className="text-[10px] font-normal text-[#94a3b8]">/100</span>
+          <p className={cn(
+            "mt-0.5 text-sm font-bold",
+            canonical.hazardTier === "RED" ? "text-[#b91c1c]" :
+            canonical.hazardTier === "ORANGE" ? "text-[#c2410c]" :
+            canonical.hazardTier === "GREEN" ? "text-[#15803d]" :
+            "text-[#475569]"
+          )}>
+            {canonical.hazardScore !== null ? canonical.hazardScore : "—"}<span className="text-[10px] font-normal text-[#94a3b8]">/100</span>
           </p>
-          <p className="text-[8px] font-bold text-[#b91c1c] uppercase">
-            {context.hazardProfile?.redZone.status ?? "MODERATE"} ZONE
+          <p className={cn(
+            "text-[8px] font-bold uppercase truncate",
+            canonical.hazardTier === "RED" ? "text-[#b91c1c]" :
+            canonical.hazardTier === "ORANGE" ? "text-[#c2410c]" :
+            canonical.hazardTier === "GREEN" ? "text-[#15803d]" :
+            "text-[#64748b]"
+          )}>
+            {canonical.hazardTier} · {formatHazardLabel(canonical.primaryHazard)}
           </p>
         </div>
         <div className="bg-white px-3 py-2.5">
@@ -487,12 +534,24 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
         <div className="bg-white px-3 py-2.5">
           <div className="flex items-center justify-between">
             <p className="text-[8.5px] font-bold uppercase text-[#819099]">Response Priority</p>
-            <span className="text-[7.5px] font-bold text-[#1d788d] bg-cyan-50 px-1 rounded">DIVA Engine</span>
+            <span className="text-[7.5px] font-bold text-[#1d788d] bg-cyan-50 px-1 rounded">ResQ V2</span>
           </div>
-          <p className="mt-0.5 text-sm font-bold text-[#163c58]">
-            {context.screening.priority.toUpperCase()}
+          <p className={cn(
+            "mt-0.5 text-sm font-bold",
+            canonical.priorityLevel === "HIGH" ? "text-[#b91c1c]" :
+            canonical.priorityLevel === "MEDIUM" ? "text-[#c2410c]" :
+            canonical.priorityLevel === "LOW" ? "text-[#15803d]" :
+            "text-[#475569]"
+          )}>
+            {canonical.priorityLevel}
           </p>
-          <p className="text-[8px] text-[#718894]">Triage readiness</p>
+          <p className="text-[8px] text-[#718894] truncate">
+            {canonical.isPriorityPreliminary && canonical.priorityScore !== null
+              ? `Prelim. ${canonical.priorityScore}/100 · Data gaps`
+              : canonical.priorityScore !== null
+              ? `Score: ${canonical.priorityScore}/100`
+              : "Triage readiness"}
+          </p>
         </div>
         <div className="bg-white px-3 py-2.5 border-t border-[#e7edef]">
           <div className="flex items-center justify-between">
@@ -500,11 +559,15 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
             <span className="text-[7.5px] font-bold text-[#059669] bg-emerald-50 px-1 rounded">Census</span>
           </div>
           <p className="mt-0.5 text-sm font-bold text-[#274b60]">
-            {context.location.population !== null && context.location.population !== undefined
-              ? context.location.population.toLocaleString("en-IN")
+            {canonical.areaPopulation !== null && canonical.areaPopulation !== undefined
+              ? canonical.areaPopulation.toLocaleString("en-IN")
               : <span className="text-xs font-semibold text-[#819099]">Unavailable</span>}
           </p>
-          <p className="text-[8px] text-[#819099] truncate">{context.location.populationSource}</p>
+          <p className="text-[8px] text-[#819099] truncate">
+            {canonical.exposedPopulationEstimate != null
+              ? `Exposed: ${canonical.exposedPopulationEstimate.toLocaleString("en-IN")} (${canonical.exposedHabitationsCount} hab.)`
+              : canonical.areaPopulationSource}
+          </p>
         </div>
         <div className="bg-white px-3 py-2.5 border-t border-[#e7edef]">
           <div className="flex items-center justify-between">
@@ -512,12 +575,12 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
             <span className="text-[7.5px] font-bold text-[#0891b2] bg-cyan-50 px-1 rounded">PS191 / OSM</span>
           </div>
           <p className="mt-0.5 text-sm font-bold text-[#163c58]">
-            {context.decision?.capacityAssessment.capacityVerified
-              ? `${context.decision.capacityAssessment.availableCapacity?.toLocaleString("en-IN")} beds`
-              : `${context.decision?.capacityAssessment.eligibleRelocationShelters ?? context.categorizedInfrastructure?.shelters.length ?? context.infrastructure.items.length} Shelters`}
+            {canonical.capacityVerified
+              ? `${canonical.availableCapacity?.toLocaleString("en-IN")} beds`
+              : `${canonical.eligibleRelocationShelters} Shelters`}
           </p>
           <p className="text-[8px] font-bold text-[#0284c7] uppercase truncate">
-            {context.decision?.capacityAssessment.capacityStatus?.replace(/_/g, " ") ?? "CAPACITY UNVERIFIED"}
+            {canonical.capacityStatus.replace(/_/g, " ")}
           </p>
         </div>
         <div className="bg-white px-3 py-2.5 border-t border-[#e7edef]">
@@ -526,14 +589,14 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
             <span className="text-[7.5px] font-bold text-[#7c3aed] bg-purple-50 px-1 rounded">Audited</span>
           </div>
           <p className="mt-0.5 text-sm font-bold text-[#163c58]">
-            {context.decision?.capacityAssessment.capacityDeficit !== null && context.decision?.capacityAssessment.capacityDeficit !== undefined
-              ? `${context.decision.capacityAssessment.capacityDeficit.toLocaleString("en-IN")} Deficit`
-              : context.decision?.capacityAssessment.capacityVerified
+            {canonical.capacityDeficit !== null && canonical.capacityDeficit !== undefined
+              ? `${canonical.capacityDeficit.toLocaleString("en-IN")} Deficit`
+              : canonical.capacityVerified
               ? "Surplus Capacity"
               : "Audit Pending"}
           </p>
           <p className="text-[8px] text-[#718894] truncate">
-            {context.decision?.capacityAssessment.capacityVerified ? "Verified register" : "Strict null (Never 0)"}
+            {canonical.capacityVerified ? "Verified register" : "Strict null (Never 0)"}
           </p>
         </div>
       </div>
@@ -548,70 +611,60 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
           isOpen={openSections.hazardRisk}
           onToggle={() => toggleSection("hazardRisk")}
           badge={
-            context.hazardProfile ? (
-              <span className={`rounded px-1.5 py-0.5 text-[8px] font-extrabold ${
-                context.hazardProfile.redZone.status === "RED"
-                  ? "bg-[#fee2e2] text-[#b91c1c]"
-                  : context.hazardProfile.redZone.status === "ORANGE"
-                    ? "bg-[#ffedd5] text-[#c2410c]"
-                    : context.hazardProfile.redZone.status === "YELLOW"
-                      ? "bg-[#fef9c3] text-[#a16207]"
-                      : "bg-[#dcfce7] text-[#15803d]"
-              }`}>
-                {context.hazardProfile.redZone.status} ZONE
+            hasCanonicalHazard ? (
+              <span className={cn("rounded border px-1.5 py-0.5 text-[8px] font-extrabold", canonicalTierBadgeClass(canonical.hazardTier))}>
+                {canonical.hazardTier} ZONE
               </span>
             ) : (
-              <span className={`rounded px-1.5 py-0.5 text-[8px] font-bold ${badgeClass(context.screening.priority)}`}>
-                {context.screening.priority}
+              <span className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${canonicalPriorityBadgeClass(canonical.priorityLevel)}`}>
+                {canonical.priorityBadgeText}
               </span>
             )
           }
           summary={
-            context.hazardProfile
-              ? `${context.hazardProfile.redZone.status} Zone (${context.hazardProfile.redZone.score}/100) · ${context.hazardProfile.redZone.primaryHazard}`
-              : `${context.screening.riskLevel} risk · ${context.screening.priority} priority`
+            hasCanonicalHazard
+              ? `${canonical.hazardTier} Zone (${canonical.hazardScore ?? "—"}/100) · ${formatHazardLabel(canonical.primaryHazard)}`
+              : `${context.screening.riskLevel} risk · ${canonical.priorityBadgeText}`
           }
           testId="accordion-hazard-risk"
         >
-          {context.hazardProfile ? (
+          {hasCanonicalHazard ? (
             <div data-testid="hazard-redzone-panel" className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-[.1em] text-[#1c4d62]">
                   Hazard Red-Zone Engine
                 </span>
-                <span className={`rounded-md border px-2 py-0.5 text-[9px] font-extrabold ${
-                  context.hazardProfile.redZone.status === "RED"
-                    ? "bg-[#fee2e2] text-[#b91c1c] border-[#f87171]"
-                    : context.hazardProfile.redZone.status === "ORANGE"
-                      ? "bg-[#ffedd5] text-[#c2410c] border-[#fb923c]"
-                      : context.hazardProfile.redZone.status === "YELLOW"
-                        ? "bg-[#fef9c3] text-[#a16207] border-[#fde047]"
-                        : "bg-[#dcfce7] text-[#15803d] border-[#86efac]"
-                }`}>
-                  {context.hazardProfile.redZone.status} ZONE ({context.hazardProfile.redZone.score}/100)
+                <span className={cn("rounded-md border px-2 py-0.5 text-[9px] font-extrabold", canonicalTierBadgeClass(canonical.hazardTier))}>
+                  {canonical.hazardTier} ZONE ({canonical.hazardScore ?? "—"}/100)
                 </span>
               </div>
 
               <div className="rounded-lg bg-[#f8fafb] p-2 border border-[#e5eef0] space-y-1 text-[10px]">
                 <div>
                   <strong className="text-[#1c3c4b]">Primary Driver:</strong>{" "}
-                  <span className="font-bold text-[#b91c1c]">{context.hazardProfile.redZone.primaryHazard}</span>
-                  {context.hazardProfile.redZone.primaryDriverReason && (
+                  <span className={cn(
+                    "font-bold",
+                    canonical.hazardTier === "RED" ? "text-[#b91c1c]" :
+                    canonical.hazardTier === "ORANGE" ? "text-[#c2410c]" :
+                    canonical.hazardTier === "GREEN" ? "text-[#15803d]" :
+                    "text-[#334155]"
+                  )}>{canonical.primaryHazard ?? "UNAVAILABLE"}</span>
+                  {canonical.primaryDriverReason && (
                     <span className="block text-[9px] text-[#5a7380] mt-0.5">
-                      {context.hazardProfile.redZone.primaryDriverReason}
+                      {canonical.primaryDriverReason}
                     </span>
                   )}
                 </div>
 
-                {context.hazardProfile.redZone.secondaryHazards && context.hazardProfile.redZone.secondaryHazards.length > 0 && (
+                {canonical.secondaryHazards.length > 0 && (
                   <div className="pt-1 border-t border-[#e2edf0]">
                     <strong className="text-[#1c3c4b]">Secondary Hazards:</strong>{" "}
                     <span className="font-semibold text-[#b45309]">
-                      {context.hazardProfile.redZone.secondaryHazards.join(", ")}
+                      {canonical.secondaryHazards.join(", ")}
                     </span>
-                    {context.hazardProfile.redZone.supportingEvidence && context.hazardProfile.redZone.supportingEvidence.length > 0 && (
+                    {canonical.supportingEvidence.length > 0 && (
                       <ul className="mt-0.5 list-disc pl-3 text-[8.5px] text-[#5a7380] space-y-0.5">
-                        {context.hazardProfile.redZone.supportingEvidence.map((ev: string, i: number) => (
+                        {canonical.supportingEvidence.map((ev: string, i: number) => (
                           <li key={i}>{ev}</li>
                         ))}
                       </ul>
@@ -621,16 +674,16 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
               </div>
 
               <p className="text-[10px] leading-relaxed text-[#5a7380]">
-                {context.hazardProfile.redZone.explainability}
+                {context.decision?.explanation.whyThisSeverity ?? context.hazardProfile?.redZone.explainability ?? canonical.primaryDriverReason}
               </p>
 
               {/* Evidence Triggers */}
-              {context.hazardProfile.redZone.triggers.length > 0 && (
+              {canonical.triggers.length > 0 && (
                 <div className="space-y-1 rounded-lg bg-[#f8fafb] p-2 border border-[#e5eef0]">
                   <p className="text-[8.5px] font-bold uppercase tracking-[.08em] text-[#627d8b]">
-                    Verified Triggers ({context.hazardProfile.redZone.triggers.length})
+                    Verified Triggers ({canonical.triggers.length})
                   </p>
-                  {context.hazardProfile.redZone.triggers.slice(0, 4).map((trig: string, i: number) => (
+                  {canonical.triggers.slice(0, 4).map((trig: string, i: number) => (
                     <div key={i} className="flex items-start gap-1.5 text-[9px] leading-snug text-[#375463]">
                       <span className="mt-0.5 text-[#e53935]">•</span>
                       <span>{trig}</span>
@@ -644,28 +697,30 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
                 <div className="rounded border border-[#e5eef0] bg-[#fdfefe] p-1.5">
                   <span className="font-bold text-[#1e788f]">Seismic Zone</span>
                   <span className="block font-medium text-[#375463]">
-                    {context.hazardProfile.seismic.zone} (Z={context.hazardProfile.seismic.zoneFactor})
+                    {specificSeismic ? `${specificSeismic.zone} (Z=${specificSeismic.zoneFactor})` : "Unavailable"}
                   </span>
                   <span className="text-[7.5px] text-[#78909c]">BIS IS 1893:2016 (Regulatory baseline)</span>
                 </div>
                 <div className="rounded border border-[#e5eef0] bg-[#fdfefe] p-1.5">
                   <span className="font-bold text-[#1e788f]">Landslide Rank</span>
                   <span className="block font-medium text-[#375463]">
-                    {context.hazardProfile.landslide.districtRank ? `#${context.hazardProfile.landslide.districtRank}/147 in India` : "Low/Moderate"}
+                    {specificLandslide?.districtRank ? `#${specificLandslide.districtRank}/147 in India` : "Low/Moderate"}
                   </span>
                   <span className="text-[7.5px] text-[#78909c]">ISRO Atlas 2023</span>
                 </div>
                 <div className="rounded border border-[#e5eef0] bg-[#fdfefe] p-1.5">
                   <span className="font-bold text-[#1e788f]">CWC River Gauge</span>
                   <span className="block truncate font-medium text-[#375463]">
-                    {context.hazardProfile.flood.nearestCwcGauge?.stationName ?? "None within 50km"}
+                    {canonical.localCwcGauge
+                      ? `${canonical.localCwcGauge.stationName}${canonical.localCwcGauge.distanceKm != null ? ` (${canonical.localCwcGauge.distanceKm} km)` : ""}`
+                      : "None within 50km"}
                   </span>
-                  <span className="text-[7.5px] text-[#78909c]">CWC Official Network</span>
+                  <span className="text-[7.5px] text-[#78909c]">CWC Official Network (≤50 km filter)</span>
                 </div>
                 <div className="rounded border border-[#e5eef0] bg-[#fdfefe] p-1.5">
                   <span className="font-bold text-[#1e788f]">Cyclone / Coast</span>
                   <span className="block font-medium text-[#375463]">
-                    {context.hazardProfile.cyclone.coastalVulnerabilityClass}
+                    {specificCyclone?.coastalVulnerabilityClass ?? "Inland / Low"}
                   </span>
                   <span className="text-[7.5px] text-[#78909c]">IBTrACS / IMD (Historical buffer)</span>
                 </div>
@@ -902,14 +957,16 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
           isOpen={openSections.relocation}
           onToggle={() => toggleSection("relocation")}
           badge={
-            <span className={`rounded px-1.5 py-0.5 text-[8px] font-bold ${badgeClass(context.screening.priority)}`}>
-              {context.screening.priority}
+            <span className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${canonicalPriorityBadgeClass(canonical.priorityLevel)}`}>
+              {canonical.priorityBadgeText}
             </span>
           }
           summary={
-            realDistrict
-              ? `${realDistrict.name} relocation assessment · PS191 Decision Support`
-              : `${context.screening.priority} priority screening · Candidate guidance`
+            canonical.isGreenBaseline
+              ? "GREEN baseline · Relocation not required"
+              : realDistrict
+              ? `${realDistrict.name} relocation assessment · ${canonical.destinationSummaryText}`
+              : `${canonical.priorityBadgeText} · ${canonical.destinationSummaryText}`
           }
           testId="accordion-relocation"
         >
@@ -919,11 +976,11 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
                 districtId={realDistrict.id}
                 districtName={realDistrict.name}
                 classification={
-                  context.hazardProfile?.redZone.status === "RED"
+                  canonical.hazardTier === "RED"
                     ? "RED"
-                    : context.hazardProfile?.redZone.status === "ORANGE" || context.hazardProfile?.redZone.status === "YELLOW"
+                    : canonical.hazardTier === "ORANGE"
                     ? "ORANGE"
-                    : context.hazardProfile?.redZone.status === "LOW"
+                    : canonical.hazardTier === "GREEN"
                     ? "GREEN"
                     : "UNAVAILABLE"
                 }
@@ -935,12 +992,12 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
             <div className="rounded-xl border border-[#d9e8ea] bg-[#f8fafb] p-3 text-[10px] text-[#556e79] space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-[#234b5f]">Screened Relocation Priority</span>
-                <span className={`rounded px-2 py-0.5 text-[9px] font-bold ${badgeClass(context.screening.priority)}`}>
-                  {context.screening.priority.toUpperCase()}
+                <span className={`rounded border px-2 py-0.5 text-[9px] font-bold ${canonicalPriorityBadgeClass(canonical.priorityLevel)}`}>
+                  {canonical.priorityBadgeText}
                 </span>
               </div>
               <p className="leading-relaxed">
-                Relocation corridor analysis operates across indexed district boundaries with verified ADM2 datasets. Location-level priority is currently calculated as <strong>{context.screening.priority}</strong> based on terrain, hydrology, and multi-hazard exposure.
+                {canonical.priorityExplanation}
               </p>
             </div>
           )}
@@ -1091,30 +1148,35 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
           isOpen={openSections.exposure}
           onToggle={() => toggleSection("exposure")}
           badge={
-            <span className="rounded bg-[#fef3c7] px-1.5 py-0.5 text-[8px] font-bold text-[#b45309]">
-              {context.hazardProfile?.exposedHabitations.length ?? 0} Habitations
+            <span className={cn(
+              "rounded px-1.5 py-0.5 text-[8px] font-bold",
+              canonical.exposedHabitationsCount > 0 ? "bg-[#fef3c7] text-[#b45309]" : "bg-[#f1f5f9] text-[#475569]"
+            )}>
+              {canonical.exposedHabitationsCount} Habitations
             </span>
           }
           summary={
-            context.hazardProfile?.exposedHabitations.length
-              ? `${context.hazardProfile.exposedHabitations.length} habitations exposed · Census 2011`
-              : (context.location.population ? `${context.location.population.toLocaleString("en-IN")} population` : "Population context")
+            canonical.exposedHabitationsCount > 0
+              ? `${canonical.exposedHabitationsCount} habitations exposed · ${canonical.exposedPopulationEstimate != null ? `${canonical.exposedPopulationEstimate.toLocaleString("en-IN")} est.` : "Census unverified"}`
+              : canonical.isGreenBaseline
+              ? "0 exposed habitations · GREEN baseline"
+              : (canonical.areaPopulation ? `${canonical.areaPopulation.toLocaleString("en-IN")} population (${canonical.exposureMethod})` : "Exposure context unavailable")
           }
           testId="accordion-exposure"
         >
           <div className="space-y-2">
-            <p className="text-[10px] leading-relaxed text-[#556e79]">{context.screening.populationContext}</p>
-            {context.hazardProfile?.exposedHabitations && context.hazardProfile.exposedHabitations.length > 0 ? (
+            <p className="text-[10px] leading-relaxed text-[#556e79]">{canonical.exposureRationale}</p>
+            {canonical.exposedHabitations.length > 0 ? (
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-[.08em] text-[#1c4d62]">
-                  <span>Exposed Habitations ({context.hazardProfile.exposedHabitations.length})</span>
-                  <span className="text-[8.5px] font-semibold text-[#78909c]">Census 2011</span>
+                  <span>Exposed Habitations ({canonical.exposedHabitationsCount})</span>
+                  <span className="text-[8.5px] font-semibold text-[#78909c]">Census 2011 · {canonical.exposureMethod}</span>
                 </div>
-                {context.hazardProfile.exposedHabitations.slice(0, 4).map((hab: any) => (
+                {canonical.exposedHabitations.slice(0, 4).map((hab: any) => (
                   <div key={hab.habitationId} className="flex items-center justify-between rounded bg-[#f7fafb] px-2.5 py-1.5 text-[9.5px] border border-[#e6eff1]">
                     <div>
                       <span className="font-bold text-[#2a4e60]">{hab.name}</span>
-                      <span className="block text-[8px] text-[#718894]">{hab.hazardType} · {Math.round(hab.distanceToHazardKm)}km away</span>
+                      <span className="block text-[8px] text-[#718894]">{formatHazardLabel(hab.hazardType)} · {Math.round(hab.distanceToHazardKm)}km away</span>
                     </div>
                     <span className="font-semibold text-[#375463]">
                       {hab.population !== null ? `${hab.population.toLocaleString("en-IN")} pop` : <span className="text-[#889ca6]">Unavailable</span>}
@@ -1123,7 +1185,11 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
                 ))}
               </div>
             ) : (
-              <p className="text-[9.5px] text-[#78909c] italic">No high-risk habitations within immediate screening buffer.</p>
+              <p className="text-[9.5px] text-[#78909c] italic">
+                {canonical.isGreenBaseline
+                  ? "0 qualifying exposed habitations under GREEN baseline conditions."
+                  : "No matching exposed habitations established in current canonical hazard scope."}
+              </p>
             )}
           </div>
         </AccordionSection>
@@ -1318,63 +1384,47 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
 export function IndiaLocationSummaryStrip({ context }: { context: IndiaLocationContext }) {
   const next = context.environment.forecast[0];
   const decision = context.decision;
-  const effectiveTier = decision?.responsePriority.priorityLevel ?? context.screening.priority;
-  const riskScore = decision ? `${decision.responsePriority.priorityScore}/100` : (context.screening.riskScore === null ? "Unavailable" : `${context.screening.riskScore}/100`);
+  const canonical = resolveCanonicalDecisionState(context);
+  const riskScore = canonical.priorityScore === null ? "Unavailable" : `${canonical.priorityScore}/100`;
   const locationPath = [context.location.address.locality, context.location.address.city, context.location.address.district, context.location.address.state].filter(Boolean).filter((value, index, values) => values.indexOf(value) === index).join(" · ") || "India";
   const contextLive = context.environment.status === "LIVE MODELLED ENVIRONMENTAL CONTEXT";
   return (
     <section data-testid="india-location-summary-strip" aria-labelledby="location-decision-context-title" className="overflow-hidden rounded-2xl border border-[#b9d8df] bg-white shadow-[0_16px_36px_rgba(22,75,91,0.08)]">
-      <div className="grid gap-4 bg-[#102b45] p-4 text-white sm:p-5 lg:grid-cols-[minmax(0,1fr)_190px] lg:items-center">
+      <div className="grid gap-4 bg-[#102b45] p-4 text-white sm:p-5 lg:grid-cols-[minmax(0,1fr)_210px] lg:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#9edbe5]">Location decision context</p>
             <span className="rounded-full border border-[#6aa3ae]/50 bg-[#1b4659] px-2 py-0.5 text-[9px] font-semibold text-[#d7eef0]">Selected search result</span>
             {decision ? (
-              <span className={`rounded-full px-2.5 py-0.5 text-[9px] font-extrabold tracking-wide uppercase ${
-                decision.responsePriority.priorityLevel === "HIGH"
-                  ? "bg-[#fee2e2] text-[#b91c1c]"
-                  : decision.responsePriority.priorityLevel === "MEDIUM"
-                    ? "bg-[#ffedd5] text-[#c2410c]"
-                    : decision.responsePriority.priorityLevel === "LOW"
-                      ? "bg-[#dcfce7] text-[#15803d]"
-                      : "bg-[#f1f5f9] text-[#475569]"
-              }`}>
-                CANONICAL {decision.responsePriority.priorityLevel} PRIORITY ({decision.hazardAssessment.primaryHazard})
+              <span className={cn("rounded-full border px-2.5 py-0.5 text-[9px] font-extrabold tracking-wide uppercase", canonicalTierBadgeClass(canonical.hazardTier))}>
+                {canonical.hazardTier} ZONE ({formatHazardLabel(canonical.primaryHazard)})
               </span>
             ) : context.redZone ? (
-              <span className={`rounded-full px-2.5 py-0.5 text-[9px] font-extrabold tracking-wide uppercase ${
-                context.redZone.status === "RED"
-                  ? "bg-[#fee2e2] text-[#b91c1c]"
-                  : context.redZone.status === "ORANGE"
-                    ? "bg-[#ffedd5] text-[#c2410c]"
-                    : context.redZone.status === "YELLOW"
-                      ? "bg-[#fef9c3] text-[#a16207]"
-                      : "bg-[#dcfce7] text-[#15803d]"
-              }`}>
-                {context.redZone.status} ZONE ({context.redZone.primaryHazard})
+              <span className={cn("rounded-full border px-2.5 py-0.5 text-[9px] font-extrabold tracking-wide uppercase", canonicalTierBadgeClass(canonical.hazardTier))}>
+                {canonical.hazardTier} ZONE ({formatHazardLabel(canonical.primaryHazard)})
               </span>
             ) : null}
           </div>
           <h2 id="location-decision-context-title" className="mt-1.5 text-xl font-bold tracking-tight">{context.location.name}</h2>
           <p className="mt-1 text-[11px] text-[#c3d7dc]">{context.location.category} · {locationPath}</p>
-          <p className="mt-3 max-w-3xl text-[11px] leading-relaxed text-[#d2e1e4]">{decision ? decision.explanation.whyThisPriority : context.screening.hazardContext}</p>
+          <p className="mt-3 max-w-3xl text-[11px] leading-relaxed text-[#d2e1e4]">{canonical.priorityExplanation}</p>
         </div>
         <div className="rounded-xl border border-white/15 bg-white/10 p-3">
           <p className="text-[9px] font-bold uppercase tracking-[.12em] text-[#b9dce1]">Decision priority</p>
           <p className={`mt-1 text-2xl font-bold ${
-            effectiveTier === "HIGH" || effectiveTier === "Immediate" || effectiveTier === "High" || (context.screening.riskLevel as string) === "High"
+            canonical.priorityLevel === "HIGH"
               ? "text-[#ff8d88]"
-              : effectiveTier === "MEDIUM" || effectiveTier === "Moderate" || (context.screening.riskLevel as string) === "Moderate"
+              : canonical.priorityLevel === "MEDIUM"
                 ? "text-[#ffd87a]"
-                : effectiveTier === "LOW" || effectiveTier === "Low"
+                : canonical.priorityLevel === "LOW"
                   ? "text-[#7ce39a]"
                   : "text-[#cbd5e1]"
           }`}>{riskScore}</p>
-          <span className={`mt-2 inline-flex rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-[.08em] ${badgeClass(context.screening.priority)}`}>{effectiveTier} priority</span>
+          <span className={cn("mt-2 inline-flex rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-[.08em]", canonicalPriorityBadgeClass(canonical.priorityLevel))}>{canonical.priorityBadgeText}</span>
         </div>
       </div>
       <div className="grid gap-2 p-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7">
-        <ContextStat label="Population" value={context.location.population !== null && context.location.population !== undefined ? context.location.population.toLocaleString("en-IN") : "Unavailable"} detail={context.location.populationSource} icon={Users} />
+        <ContextStat label="Population" value={canonical.areaPopulation !== null && canonical.areaPopulation !== undefined ? canonical.areaPopulation.toLocaleString("en-IN") : "Unavailable"} detail={canonical.areaPopulationSource} icon={Users} />
         <ContextStat
           label="Carrying capacity"
           value={
@@ -1656,24 +1706,16 @@ export function SelectedLocationCandidateCapacityTable({ context }: { context: I
 
 export function SelectedLocationHazardDecisionPanel({ context }: { context: IndiaLocationContext }) {
   const decision = context.decision;
-  const hazard = decision?.hazardAssessment;
-  const redZone = context.redZone;
-  const tier = hazard?.tier ?? redZone?.status ?? "UNAVAILABLE";
-  const score = hazard?.compositeHazardScore ?? redZone?.score ?? 0;
-  const primaryHazard = hazard?.primaryHazard ?? redZone?.primaryHazard ?? "FLOOD";
-  const primaryReason = hazard?.primaryDriverReason ?? redZone?.primaryDriverReason ?? context.screening.hazardContext;
-  const secondaryHazards = hazard?.secondaryHazards ?? redZone?.secondaryHazards ?? [];
-  const triggers = hazard?.triggers ?? redZone?.triggers ?? [];
-  const contributions = hazard?.contributions ?? [];
+  const canonical = resolveCanonicalDecisionState(context);
+  const tier = canonical.hazardTier;
+  const score = canonical.hazardScore;
+  const primaryHazard = canonical.primaryHazard ?? "UNAVAILABLE";
+  const primaryReason = canonical.primaryDriverReason;
+  const secondaryHazards = canonical.secondaryHazards;
+  const triggers = canonical.triggers;
+  const contributions = canonical.contributions;
 
-  const tierColors =
-    tier === "RED"
-      ? "bg-rose-100 text-rose-800 border-rose-200"
-      : tier === "ORANGE"
-      ? "bg-amber-100 text-amber-800 border-amber-200"
-      : tier === "GREEN"
-      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-      : "bg-slate-100 text-slate-700 border-slate-200";
+  const tierColors = canonicalTierBadgeClass(tier);
 
   return (
     <div data-testid="selected-location-hazard-engine-panel" className="divide-y divide-[#edf1f2]">
@@ -1682,7 +1724,7 @@ export function SelectedLocationHazardDecisionPanel({ context }: { context: Indi
           <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">PS191 Classification</p>
           <div className="mt-1.5 flex items-center gap-2">
             <span className={cn("rounded-lg border px-2.5 py-1 text-xs font-extrabold", tierColors)}>{tier}</span>
-            <span className="text-lg font-bold text-[#15384f]">{score}<span className="text-xs font-normal text-[#7a8f99]">/100</span></span>
+            <span className="text-lg font-bold text-[#15384f]">{score !== null ? score : "—"}<span className="text-xs font-normal text-[#7a8f99]">/100</span></span>
           </div>
           <p className="mt-1.5 text-[10px] text-[#5e7782]">Primary driver: <strong>{primaryHazard.replace(/_/g, " ")}</strong></p>
         </div>
@@ -1789,11 +1831,12 @@ export function SelectedLocationHazardDecisionPanel({ context }: { context: Indi
 
 export function SelectedLocationRelocationPanel({ context }: { context: IndiaLocationContext }) {
   const decision = context.decision;
+  const canonical = resolveCanonicalDecisionState(context);
   const reloc = decision?.relocationAssessment;
   const routing = decision?.routingAssessment;
-  const origin = decision?.exposureAssessment.selectedOriginHabitation;
-  const isGreen = decision?.hazardAssessment.tier === "GREEN";
-  const allCandidates = reloc?.nearestFacilities ?? [];
+  const origin = canonical.originHabitation;
+  const isGreen = canonical.isGreenBaseline;
+  const allCandidates = isGreen ? [] : (reloc?.nearestFacilities ?? []);
 
   return (
     <div data-testid="selected-location-relocation-panel" className="divide-y divide-[#edf1f2]">
@@ -1802,7 +1845,7 @@ export function SelectedLocationRelocationPanel({ context }: { context: IndiaLoc
           <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">Origin Habitation</p>
           <p className="mt-1 text-sm font-bold text-[#15384f]">{origin?.name ?? context.location.name}</p>
           <p className="mt-0.5 text-[11px] text-[#5e7782]">
-            {origin?.population != null ? `${origin.population.toLocaleString("en-IN")} people` : "Population unverified (null)"} · {origin?.hazardType ?? "Multi-hazard"}
+            {origin?.population != null ? `${origin.population.toLocaleString("en-IN")} people` : "Population unverified (null)"} · {formatHazardLabel(canonical.primaryHazard ?? origin?.hazardType)}
           </p>
         </div>
 
@@ -1813,11 +1856,19 @@ export function SelectedLocationRelocationPanel({ context }: { context: IndiaLoc
               <p className="mt-1 text-sm font-bold text-emerald-700">Relocation Not Required (GREEN)</p>
               <p className="mt-0.5 text-[11px] text-[#5e7782]">0 unnecessary destinations or evacuation routes generated.</p>
             </>
-          ) : reloc?.bestCandidate ? (
+          ) : canonical.bestCandidate ? (
             <>
-              <p className="mt-1 text-sm font-bold text-[#15384f]">{reloc.bestCandidate.name}</p>
+              <p className="mt-1 text-sm font-bold text-[#15384f]">{canonical.bestCandidate.name}</p>
               <p className="mt-0.5 text-[11px] text-[#5e7782]">
-                {reloc.bestCandidate.facilityRole.replace(/_/g, " ")} · Safety: {reloc.destinationSafety.destinationSafetyStatus}
+                {canonical.bestCandidate.facilityRole.replace(/_/g, " ")} ·{" "}
+                <span className={cn(
+                  "font-bold",
+                  canonical.destinationSafetyStatus === "SAFE" ? "text-emerald-700" :
+                  canonical.destinationSafetyStatus === "CONDITIONAL" ? "text-amber-700" :
+                  "text-rose-700"
+                )}>
+                  Safety: {canonical.destinationSafetyStatus}
+                </span>
               </p>
             </>
           ) : (
@@ -1830,22 +1881,15 @@ export function SelectedLocationRelocationPanel({ context }: { context: IndiaLoc
 
         <div className="rounded-xl border border-[#e2ecef] bg-[#f8fbfc] p-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-[#6b818c]">Evacuation Route (OSRM)</p>
-          {isGreen ? (
-            <>
-              <p className="mt-1 text-sm font-bold text-emerald-700">0 Active Routes</p>
-              <p className="mt-0.5 text-[11px] text-[#5e7782]">Baseline monitoring only</p>
-            </>
-          ) : routing?.isRoadRoute ? (
-            <>
-              <p className="mt-1 text-sm font-bold text-[#15384f]">{routing.distanceKm} km · ~{routing.durationMinutes} min</p>
-              <p className="mt-0.5 text-[11px] text-[#5e7782]">{routing.displayBadge}</p>
-            </>
-          ) : (
-            <>
-              <p className="mt-1 text-sm font-bold text-amber-700">{routing?.status ?? "UNAVAILABLE"}</p>
-              <p className="mt-0.5 text-[11px] text-[#5e7782]">{routing?.displayBadge ?? "Road routing unavailable"}</p>
-            </>
-          )}
+          <p className={cn(
+            "mt-1 text-sm font-bold",
+            canonical.routingStatus === "GREEN_NOT_REQUIRED" ? "text-emerald-700" :
+            canonical.routingStatus === "ROAD_ROUTE_VERIFIED" ? "text-[#15384f]" :
+            "text-amber-700"
+          )}>
+            {canonical.routeSummaryText}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#5e7782]">{canonical.routeSubnoteText}</p>
         </div>
       </div>
 

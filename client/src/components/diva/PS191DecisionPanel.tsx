@@ -42,7 +42,7 @@ import type { ResQDecisionContext } from "@shared/decisionEngine";
 function ClassificationBadge({
   classification,
 }: {
-  classification: "RED" | "ORANGE" | "GREEN" | "UNAVAILABLE";
+  classification: "RED" | "ORANGE" | "GREEN" | "UNKNOWN" | "UNAVAILABLE";
 }) {
   const cfg =
     classification === "RED"
@@ -51,6 +51,8 @@ function ClassificationBadge({
       ? { bg: "bg-[#fff7ed]", text: "text-[#c2410c]", border: "border-[#fdba74]", label: "ORANGE — Attention required" }
       : classification === "GREEN"
       ? { bg: "bg-[#f0fdf4]", text: "text-[#15803d]", border: "border-[#86efac]", label: "GREEN — Lower assessed concern" }
+      : classification === "UNKNOWN"
+      ? { bg: "bg-[#f8fafc]", text: "text-[#475569]", border: "border-[#cbd5e1]", label: "UNKNOWN" }
       : { bg: "bg-[#f8fafc]", text: "text-[#64748b]", border: "border-[#cbd5e1]", label: "UNAVAILABLE" };
 
   return (
@@ -68,12 +70,12 @@ function ClassificationBadge({
 function PriorityBadge({ level }: { level: "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN" }) {
   const cfg =
     level === "HIGH"
-      ? { bg: "bg-[#fef2f2]", text: "text-[#b91c1c]", border: "border-[#fca5a5]" }
+      ? { bg: "bg-[#fef2f2]", text: "text-[#b91c1c]", border: "border-[#fca5a5]", label: "HIGH" }
       : level === "MEDIUM"
-      ? { bg: "bg-[#fff7ed]", text: "text-[#c2410c]", border: "border-[#fdba74]" }
+      ? { bg: "bg-[#fff7ed]", text: "text-[#c2410c]", border: "border-[#fdba74]", label: "MEDIUM" }
       : level === "LOW"
-      ? { bg: "bg-[#f0fdf4]", text: "text-[#15803d]", border: "border-[#86efac]" }
-      : { bg: "bg-[#f8fafc]", text: "text-[#64748b]", border: "border-[#cbd5e1]" };
+      ? { bg: "bg-[#f0fdf4]", text: "text-[#15803d]", border: "border-[#86efac]", label: "LOW" }
+      : { bg: "bg-[#f1f5f9]", text: "text-[#334155]", border: "border-[#cbd5e1]", label: "UNKNOWN (PRELIMINARY)" };
   return (
     <span
       className={cn(
@@ -81,7 +83,7 @@ function PriorityBadge({ level }: { level: "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN"
         cfg.bg, cfg.text, cfg.border
       )}
     >
-      {level}
+      {cfg.label}
     </span>
   );
 }
@@ -431,10 +433,154 @@ function HabitationsSection({ assessment }: { assessment: CarryingCapacityAssess
 export interface PS191DecisionPanelProps {
   districtId: string;
   districtName: string;
-  classification: "RED" | "ORANGE" | "GREEN" | "UNAVAILABLE";
+  classification: "RED" | "ORANGE" | "GREEN" | "UNKNOWN" | "UNAVAILABLE";
   stateCode?: string;
   onClose?: () => void;
   decision?: ResQDecisionContext;
+}
+
+function deriveAssessmentFromDecision(decision: ResQDecisionContext, districtId: string, districtName: string): CarryingCapacityAssessment {
+  const cap = decision.capacityAssessment;
+  const exp = decision.exposureAssessment;
+  const exposedHabs = exp.exposedHabitations ?? [];
+  const unknownPopCount = exposedHabs.filter(h => h.population === null).length;
+  const tier = decision.hazardAssessment.tier;
+  const hazardClassification: "RED" | "ORANGE" | "GREEN" | "UNAVAILABLE" =
+    tier === "RED" || tier === "ORANGE" || tier === "GREEN" ? tier : "UNAVAILABLE";
+  const redZoneTier = tier === "GREEN" ? "LOW" : tier === "UNKNOWN" ? "ORANGE" : tier;
+  const exposureConfidence =
+    decision.confidence.level === "INSUFFICIENT" ? "UNAVAILABLE" : decision.confidence.level;
+
+  return {
+    areaId: districtId,
+    areaName: decision.location.name || districtName,
+    district: decision.location.address?.district ?? districtName,
+    state: decision.location.address?.state ?? "India",
+    stateCode: "",
+    geographicResolution: decision.location.category === "Locality" ? "HABITATION" : "DISTRICT",
+    population: exp.populationValue,
+    populationStatus: exp.populationValue !== null ? "POPULATION_OBSERVED" : "POPULATION_UNAVAILABLE",
+    populationSource: exp.populationSource,
+    populationYear: exp.populationYear,
+    hazardClassification,
+    redZoneTier,
+    hazardScore: decision.hazardAssessment.compositeHazardScore,
+    exposedPopulationEstimate: exp.exposedPopulationEstimate,
+    exposureMethod: exp.exposureMethod,
+    exposureProvenance: exp.populationSource,
+    exposureConfidence,
+    exposureAssumption: exp.exposureRationale,
+    exposureRationale: exp.exposureRationale,
+    nearbyFacilities: decision.relocationAssessment.nearestFacilities ?? [],
+    searchRadiusKm: 35,
+    facilitySource: cap.capacitySource,
+    requiredCapacity: cap.requiredCapacity,
+    availableCapacity: cap.availableCapacity,
+    capacityDeficit: cap.capacityDeficit,
+    capacitySurplus: null,
+    capacityStatus: cap.capacityStatus,
+    capacityAssessmentStatus: cap.capacityVerified ? "ASSESSED" : "CAPACITY_ASSESSMENT_UNAVAILABLE",
+    confidence: exposureConfidence,
+    limitations: decision.hazardAssessment.limitations,
+    provenance: decision.hazardAssessment.provenance.provenanceLabel,
+    calculatedAt: decision.decisionTimestamp,
+    habitationSummary: {
+      totalHabitations: exposedHabs.length,
+      exposedHabitations: exp.exposedHabitationsCount,
+      partiallyExposedHabitations: 0,
+      notExposedHabitations: 0,
+      unknownHabitations: 0,
+      summedExposedPopulation: exp.exposedPopulationEstimate,
+      unknownPopulationCount: unknownPopCount,
+      exposureMethod: exp.exposureMethod,
+      exposureProvenance: exp.populationSource,
+      exposureConfidence,
+      habitationDetails: exposedHabs.map(h => ({
+        id: h.habitationId,
+        name: h.name,
+        district: h.district,
+        population: h.population,
+        exposureStatus: h.insideHazardZone ? "EXPOSED" : "UNKNOWN",
+        primaryExposures: [h.hazardType],
+      })),
+      dataAvailabilityNote: exp.exposureRationale,
+    },
+  };
+}
+
+function deriveRecommendationFromDecision(decision: ResQDecisionContext, districtId: string): RelocationRecommendation {
+  const reloc = decision.relocationAssessment;
+  const routing = decision.routingAssessment;
+  const isGreen = decision.hazardAssessment.tier === "GREEN";
+  const best = isGreen ? null : reloc.bestCandidate;
+  const tier = decision.hazardAssessment.tier;
+  const sourceHazardLevel: "RED" | "ORANGE" | "GREEN" | "UNAVAILABLE" =
+    tier === "RED" || tier === "ORANGE" || tier === "GREEN" ? tier : "UNAVAILABLE";
+  const confidence = decision.confidence.level === "INSUFFICIENT" ? "UNAVAILABLE" : decision.confidence.level;
+
+  const reasonCodes: string[] = [];
+  if (decision.hazardAssessment.tier === "RED") reasonCodes.push("RED_ZONE");
+  if (decision.hazardAssessment.tier === "ORANGE") reasonCodes.push("ORANGE_ZONE");
+  if (decision.exposureAssessment.exposedHabitationsCount > 0) reasonCodes.push("POPULATION_EXPOSED");
+  if (!decision.capacityAssessment.capacityVerified) reasonCodes.push("CAPACITY_DATA_UNAVAILABLE");
+  if (reloc.facilitiesWithHazardConflict.length > 0) reasonCodes.push("FACILITY_HAZARD_CONFLICT");
+  if (decision.responsePriority.criticalDataMissing) reasonCodes.push("DATA_LIMITATION");
+
+  return {
+    recommendationId: `REC-${decision.decisionId}`,
+    sourceAreaId: districtId,
+    sourceAreaName: decision.location.name,
+    sourceHazardLevel,
+    sourcePopulation: decision.exposureAssessment.populationValue,
+    exposedPopulation: decision.exposureAssessment.exposedPopulationEstimate,
+    exposureMethod: decision.exposureAssessment.exposureMethod,
+    exposureAssumption: decision.exposureAssessment.exposureRationale,
+    vulnerabilityScore: decision.vulnerabilityAssessment.vulnerabilityScore,
+    capacityRequired: decision.capacityAssessment.requiredCapacity,
+    capacityAvailable: decision.capacityAssessment.availableCapacity,
+    capacityDeficit: decision.capacityAssessment.capacityDeficit,
+    capacityStatus: decision.capacityAssessment.capacityStatus,
+    nearestFacilities: isGreen ? [] : reloc.nearestFacilities,
+    candidateStatus: isGreen ? "NO_CANDIDATE" : reloc.candidateStatus,
+    bestCandidate: best,
+    candidateDestination: best?.name ?? null,
+    candidateDestinationType: best?.facilityRole ?? null,
+    candidateLatitude: best?.latitude ?? null,
+    candidateLongitude: best?.longitude ?? null,
+    destinationCapacity: best?.capacity ?? null,
+    destinationHazardStatus: isGreen
+      ? "PREFERRED"
+      : reloc.destinationSafety.destinationSafetyStatus === "SAFE"
+      ? "PREFERRED"
+      : reloc.destinationSafety.destinationSafetyStatus === "CONDITIONAL"
+      ? "CONDITIONAL"
+      : reloc.destinationSafety.destinationSafetyStatus === "UNSAFE"
+      ? "UNSUITABLE"
+      : "UNKNOWN",
+    conditionalAlternatives: isGreen ? [] : reloc.conditionalAlternatives,
+    facilitiesWithHazardConflict: isGreen ? [] : reloc.facilitiesWithHazardConflict,
+    distanceKm: isGreen ? null : (routing.distanceKm ?? best?.straightLineDistanceKm ?? null),
+    routeDistanceKm: isGreen ? null : routing.distanceKm,
+    distanceType: routing.isRoadRoute ? "ROAD_NETWORK" : "STRAIGHT_LINE",
+    accessibilityEvidence: decision.accessibilityAssessment.evidence,
+    travelTimeMinutes: isGreen ? null : routing.durationMinutes,
+    accessibilityStatus: decision.accessibilityAssessment.status === "CONSTRAINED"
+      ? "DIFFICULT"
+      : decision.accessibilityAssessment.status === "ACCESSIBLE"
+      ? "ACCESSIBLE"
+      : "UNKNOWN",
+    priorityLevel: decision.responsePriority.priorityLevel,
+    priorityScore: decision.responsePriority.priorityScore,
+    priorityConfidence: confidence,
+    explanation: decision.explanation.whyThisPriority,
+    reasonCodes: reasonCodes as RelocationRecommendation["reasonCodes"],
+    scoreBreakdown: decision.responsePriority.scoreBreakdown,
+    modelLabel: "BASELINE PS191 PRIORITY MODEL",
+    provenance: decision.provenance.provenanceLabel,
+    confidence,
+    limitations: decision.hazardAssessment.limitations,
+    timestamp: decision.decisionTimestamp,
+  };
 }
 
 export function PS191DecisionPanel({
@@ -448,23 +594,34 @@ export function PS191DecisionPanel({
   const [showLimitations, setShowLimitations] = useState(false);
   const [showFacilities, setShowFacilities] = useState(true);
 
+  const hasFullDecision = Boolean(decision?.hazardAssessment && decision?.responsePriority && decision?.capacityAssessment && decision?.relocationAssessment);
+
   const capacityQuery = trpc.diva.hazards.capacity.useQuery(
     { districtId, stateCode, radiusKm: 30 },
-    { staleTime: 5 * 60_000, retry: 1 }
+    { enabled: !hasFullDecision, staleTime: 5 * 60_000, retry: 1 }
   );
 
   const relocationQuery = trpc.diva.hazards.relocation.useQuery(
     { districtId, stateCode, radiusKm: 30 },
-    { staleTime: 5 * 60_000, retry: 1 }
+    { enabled: !hasFullDecision, staleTime: 5 * 60_000, retry: 1 }
   );
 
   const validAssessment = (capacityQuery.data && capacityQuery.data.areaId.toLowerCase() === districtId.toLowerCase()) ? capacityQuery.data : null;
   const validRecommendation = (relocationQuery.data && relocationQuery.data.sourceAreaId.toLowerCase() === districtId.toLowerCase()) ? relocationQuery.data : null;
-  const isLoading = capacityQuery.isLoading || relocationQuery.isLoading ||
+  const isLoading = !hasFullDecision && (
+    capacityQuery.isLoading ||
+    relocationQuery.isLoading ||
     (!validAssessment && capacityQuery.isFetching) ||
-    (!validRecommendation && relocationQuery.isFetching);
-  const assessment = validAssessment;
-  const recommendation = validRecommendation;
+    (!validRecommendation && relocationQuery.isFetching)
+  );
+  const assessment = hasFullDecision && decision
+    ? deriveAssessmentFromDecision(decision, districtId, districtName)
+    : validAssessment;
+  const recommendation = hasFullDecision && decision
+    ? deriveRecommendationFromDecision(decision, districtId)
+    : validRecommendation;
+  const effectiveClassification: "RED" | "ORANGE" | "GREEN" | "UNKNOWN" | "UNAVAILABLE" =
+    hasFullDecision && decision ? decision.hazardAssessment.tier : classification;
 
   return (
     <div
@@ -479,7 +636,7 @@ export function PS191DecisionPanel({
           </p>
           <h3 className="mt-0.5 text-sm font-bold text-[#1e1b4b]">{districtName}</h3>
           <div className="mt-1.5 flex items-center gap-2">
-            <ClassificationBadge classification={classification} />
+            <ClassificationBadge classification={effectiveClassification} />
             {recommendation && (
               <PriorityBadge level={recommendation.priorityLevel} />
             )}
@@ -497,54 +654,66 @@ export function PS191DecisionPanel({
       </div>
 
       <div className="p-3.5 space-y-3">
-        {/* Canonical Decision V2 (Single Source of Truth) */}
-        {decision && (
-          <div className="rounded-xl border border-[#c7d2fe] bg-white p-3 shadow-sm space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#4338ca]">
-                Canonical ResQ Decision V2 (Single Truth)
-              </span>
-              <span className={cn(
-                "rounded px-2 py-0.5 text-[9px] font-black",
-                decision.recommendedAction.tier === "RED" ? "bg-red-100 text-red-800 border border-red-200" :
-                decision.recommendedAction.tier === "ORANGE" ? "bg-orange-100 text-orange-800 border border-orange-200" :
-                decision.recommendedAction.tier === "GREEN" ? "bg-emerald-100 text-emerald-800 border border-emerald-200" :
-                "bg-slate-100 text-slate-700 border border-slate-200"
-              )}>
-                {decision.recommendedAction.tier} TIER · {decision.responsePriority.priorityScore}/100
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 text-[9px]">
-              <div className="rounded bg-[#f8f9ff] p-1.5 border border-[#e0e7ff]">
-                <span className="text-[#64748b] block">Primary Hazard:</span>
-                <strong className="text-[#1e1b4b] font-bold">{decision.hazardAssessment.primaryHazard}</strong>
+            {/* Canonical Decision V2 (Single Source of Truth) */}
+            {decision && (
+              <div className="rounded-xl border border-[#c7d2fe] bg-white p-3 shadow-sm space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#4338ca]">
+                    Canonical ResQ Decision V2 (Single Truth)
+                  </span>
+                  <span className={cn(
+                    "rounded px-2 py-0.5 text-[9px] font-black",
+                    decision.hazardAssessment.tier === "RED" ? "bg-red-100 text-red-800 border border-red-200" :
+                    decision.hazardAssessment.tier === "ORANGE" ? "bg-orange-100 text-orange-800 border border-orange-200" :
+                    decision.hazardAssessment.tier === "GREEN" ? "bg-emerald-100 text-emerald-800 border border-emerald-200" :
+                    "bg-slate-100 text-slate-700 border border-slate-200"
+                  )}>
+                    {decision.hazardAssessment.tier} TIER · {decision.hazardAssessment.compositeHazardScore}/100
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-[9px]">
+                  <div className="rounded bg-[#f8f9ff] p-1.5 border border-[#e0e7ff]">
+                    <span className="text-[#64748b] block">Primary Hazard:</span>
+                    <strong className="text-[#1e1b4b] font-bold">{decision.hazardAssessment.primaryHazard}</strong>
+                  </div>
+                  <div className="rounded bg-[#f8f9ff] p-1.5 border border-[#e0e7ff]">
+                    <span className="text-[#64748b] block">Safe Destination:</span>
+                    <strong className={cn(
+                      "font-bold truncate block",
+                      decision.hazardAssessment.tier === "GREEN" ? "text-[#15803d]" : decision.relocationAssessment.bestCandidate ? "text-[#1e1b4b]" : "text-[#64748b]"
+                    )}>
+                      {decision.hazardAssessment.tier === "GREEN"
+                        ? "Not Required (GREEN)"
+                        : (decision.relocationAssessment.bestCandidate?.name ?? "None")}
+                    </strong>
+                  </div>
+                  <div className="rounded bg-[#f8f9ff] p-1.5 border border-[#e0e7ff]">
+                    <span className="text-[#64748b] block">Destination Safety:</span>
+                    <strong className={cn(
+                      "font-bold",
+                      decision.relocationAssessment.destinationSafety.destinationSafetyStatus === "SAFE" ? "text-emerald-700" :
+                      decision.relocationAssessment.destinationSafety.destinationSafetyStatus === "CONDITIONAL" ? "text-amber-700" : "text-rose-700"
+                    )}>{decision.relocationAssessment.destinationSafety.destinationSafetyStatus}</strong>
+                  </div>
+                  <div className="rounded bg-[#f8f9ff] p-1.5 border border-[#e0e7ff]">
+                    <span className="text-[#64748b] block">Road Evacuation:</span>
+                    <strong className="text-[#0284c7] font-bold">
+                      {decision.hazardAssessment.tier === "GREEN"
+                        ? "0 Routes (GREEN)"
+                        : decision.routingAssessment.isRoadRoute && decision.routingAssessment.distanceKm != null
+                        ? `${decision.routingAssessment.distanceKm.toFixed(1)} km${decision.routingAssessment.durationMinutes != null ? ` (${Math.round(decision.routingAssessment.durationMinutes)}m)` : ""}`
+                        : decision.routingAssessment.status === "DIRECT_DISTANCE_FALLBACK" && decision.routingAssessment.distanceKm != null
+                        ? `${decision.routingAssessment.distanceKm.toFixed(1)} km (Direct)`
+                        : "Unavailable"}
+                    </strong>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-[8px] text-[#64748b] pt-1 border-t border-[#f1f5f9]">
+                  <span>ID: {decision.decisionId}</span>
+                  <span>Hash: {decision.decisionSnapshotHash.slice(0, 14)}...</span>
+                </div>
               </div>
-              <div className="rounded bg-[#f8f9ff] p-1.5 border border-[#e0e7ff]">
-                <span className="text-[#64748b] block">Safe Destination:</span>
-                <strong className="text-[#15803d] font-bold truncate block">{decision.relocationAssessment.bestCandidate?.name ?? "None"}</strong>
-              </div>
-              <div className="rounded bg-[#f8f9ff] p-1.5 border border-[#e0e7ff]">
-                <span className="text-[#64748b] block">Destination Safety:</span>
-                <strong className={cn(
-                  "font-bold",
-                  decision.relocationAssessment.destinationSafety.destinationSafetyStatus === "SAFE" ? "text-emerald-700" :
-                  decision.relocationAssessment.destinationSafety.destinationSafetyStatus === "CONDITIONAL" ? "text-amber-700" : "text-rose-700"
-                )}>{decision.relocationAssessment.destinationSafety.destinationSafetyStatus}</strong>
-              </div>
-              <div className="rounded bg-[#f8f9ff] p-1.5 border border-[#e0e7ff]">
-                <span className="text-[#64748b] block">Road Evacuation:</span>
-                <strong className="text-[#0284c7] font-bold">
-                  {decision.routingAssessment.distanceKm != null ? `${decision.routingAssessment.distanceKm.toFixed(1)} km` : "N/A"}
-                  {decision.routingAssessment.durationMinutes != null ? ` (${Math.round(decision.routingAssessment.durationMinutes)}m)` : ""}
-                </strong>
-              </div>
-            </div>
-            <div className="flex items-center justify-between text-[8px] text-[#64748b] pt-1 border-t border-[#f1f5f9]">
-              <span>ID: {decision.decisionId}</span>
-              <span>Hash: {decision.decisionSnapshotHash.slice(0, 14)}...</span>
-            </div>
-          </div>
-        )}
+            )}
         {/* Loading state */}
         {isLoading && (
           <div className="flex items-center justify-center gap-2 py-6 text-[11px] text-[#64748b]">
@@ -606,15 +775,40 @@ export function PS191DecisionPanel({
             </div>
 
             {/* Candidate destination */}
-            {recommendation.candidateStatus === "PREFERRED_CANDIDATE" && recommendation.candidateDestination ? (
+            {effectiveClassification === "GREEN" ? (
               <div className="rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] p-3">
                 <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#15803d]">
-                  Best screened candidate
+                  Relocation Not Required (GREEN Baseline)
                 </p>
-                <p className="mt-1 text-xs font-bold text-[#14532d]">
+                <p className="mt-1 text-[11px] text-[#166534]">
+                  Routine monitoring only — 0 unnecessary evacuation shelters or road routes generated.
+                </p>
+              </div>
+            ) : (recommendation.candidateStatus === "PREFERRED_CANDIDATE" || recommendation.candidateStatus === "CONDITIONAL_FALLBACK") && recommendation.candidateDestination ? (
+              <div className={cn(
+                "rounded-xl border p-3",
+                recommendation.candidateStatus === "PREFERRED_CANDIDATE"
+                  ? "border-[#bbf7d0] bg-[#f0fdf4]"
+                  : "border-[#fde68a] bg-[#fffbeb]"
+              )}>
+                <p className={cn(
+                  "text-[9px] font-bold uppercase tracking-[0.1em]",
+                  recommendation.candidateStatus === "PREFERRED_CANDIDATE" ? "text-[#15803d]" : "text-[#b45309]"
+                )}>
+                  {recommendation.candidateStatus === "PREFERRED_CANDIDATE"
+                    ? "Best screened candidate"
+                    : "Conditional destination (Field verification required)"}
+                </p>
+                <p className={cn(
+                  "mt-1 text-xs font-bold",
+                  recommendation.candidateStatus === "PREFERRED_CANDIDATE" ? "text-[#14532d]" : "text-[#78350f]"
+                )}>
                   {recommendation.candidateDestination}
                 </p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[9px] text-[#166534]">
+                <div className={cn(
+                  "mt-1.5 flex flex-wrap items-center gap-2 text-[9px]",
+                  recommendation.candidateStatus === "PREFERRED_CANDIDATE" ? "text-[#166534]" : "text-[#92400e]"
+                )}>
                   {recommendation.distanceKm !== null && (
                     <span className="flex items-center gap-1 font-semibold">
                       <Ruler className="h-2.5 w-2.5" />
@@ -624,20 +818,33 @@ export function PS191DecisionPanel({
                     </span>
                   )}
                   {recommendation.destinationHazardStatus && (
-                    <SuitabilityTag suitability={recommendation.destinationHazardStatus} />
+                    <SuitabilityTag
+                      suitability={
+                        decision?.relocationAssessment?.destinationSafety?.destinationSafetyStatus === "CONDITIONAL"
+                          ? "CONDITIONAL"
+                          : decision?.relocationAssessment?.destinationSafety?.destinationSafetyStatus === "SAFE"
+                          ? "SAFE"
+                          : recommendation.destinationHazardStatus
+                      }
+                    />
                   )}
                 </div>
-                <p className="mt-1 text-[9px] italic text-[#4ade80]">
-                  Destination capacity: UNAVAILABLE · Subject to field verification
+                <p className={cn(
+                  "mt-1 text-[9px] italic",
+                  recommendation.candidateStatus === "PREFERRED_CANDIDATE" ? "text-[#15803d]" : "text-[#b45309]"
+                )}>
+                  {decision?.capacityAssessment.capacityVerified
+                    ? `Verified district capacity: ${decision.capacityAssessment.availableCapacity?.toLocaleString("en-IN")} beds`
+                    : "Destination capacity: UNAVAILABLE · Subject to field verification"}
                 </p>
               </div>
             ) : (
               <div className="rounded-xl border border-[#fed7aa] bg-[#fffaf5] p-3">
                 <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#c2410c]">
-                  No preferred candidate identified
+                  No eligible safe haven identified
                 </p>
                 <p className="mt-1 text-[11px] text-[#7c2d12]">
-                  No preferred relocation candidate was identified within the current search radius.
+                  No eligible safe relocation candidate was verified within the current search radius.
                 </p>
               </div>
             )}

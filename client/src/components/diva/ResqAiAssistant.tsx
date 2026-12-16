@@ -38,6 +38,30 @@ export function buildResqAssistantContext(
 
   if (indiaCtx?.decision) {
     const d = indiaCtx.decision;
+    const exposedHabs = d.exposureAssessment.exposedHabitationsCount > 0
+      ? (d.exposureAssessment.exposedHabitations.length > 0
+          ? d.exposureAssessment.exposedHabitations.map(h => ({
+              name: h.name,
+              population: h.population,
+              exposureLevel: h.exposureLevel,
+              hazardType: h.hazardType,
+              distanceKm: h.distanceToHazardKm,
+            }))
+          : d.exposureAssessment.selectedOriginHabitation
+          ? [{
+              name: d.exposureAssessment.selectedOriginHabitation.name,
+              population: d.exposureAssessment.selectedOriginHabitation.population,
+              exposureLevel: d.exposureAssessment.selectedOriginHabitation.exposureLevel,
+              hazardType: d.exposureAssessment.selectedOriginHabitation.hazardType,
+              distanceKm: 0,
+            }]
+          : [])
+      : [];
+    const prioritySummary =
+      d.responsePriority.priorityLevel === "UNKNOWN"
+        ? `UNKNOWN (Preliminary ${d.responsePriority.priorityScore}/100 — critical capacity/population data unverified)`
+        : `${d.responsePriority.priorityLevel} (${d.responsePriority.priorityScore}/100)`;
+
     return {
       locationName: loc?.name ?? d.location.name,
       category: loc?.category ?? d.location.category ?? "District",
@@ -47,32 +71,35 @@ export function buildResqAssistantContext(
       longitude: loc?.longitude ?? d.location.longitude,
       primaryHazard: d.hazardAssessment.primaryHazard,
       secondaryHazards: d.hazardAssessment.secondaryHazards,
-      classificationZone: d.recommendedAction.tier,
-      classificationScore: d.responsePriority.priorityScore,
-      classificationReasons: [d.explanation.whyThisHazard, d.explanation.whyThisPriority],
-      exposedHabitations: d.exposureAssessment.selectedOriginHabitation ? [{
-        name: d.exposureAssessment.selectedOriginHabitation.name,
-        population: d.exposureAssessment.selectedOriginHabitation.population,
-        exposureLevel: d.exposureAssessment.selectedOriginHabitation.exposureLevel,
-        hazardType: d.exposureAssessment.selectedOriginHabitation.hazardType,
-        distanceKm: 0,
-      }] : [],
-      relocationPriority: d.recommendedAction.tier,
+      classificationZone: d.hazardAssessment.tier,
+      classificationScore: d.hazardAssessment.compositeHazardScore,
+      classificationReasons: [d.explanation.whyThisHazard, d.explanation.whyThisSeverity, d.explanation.whyThisPriority],
+      exposedHabitations: exposedHabs,
+      relocationPriority: prioritySummary,
       facilitiesAvailable: d.capacityAssessment.totalNearbyFacilities,
       facilityCapacityVerified: d.capacityAssessment.capacityVerified,
       facilityCapacityNote: d.capacityAssessment.notes,
-      selectedDestination: d.relocationAssessment.bestCandidate ? {
+      selectedDestination: d.hazardAssessment.tier === "GREEN" ? null : d.relocationAssessment.bestCandidate ? {
         name: d.relocationAssessment.bestCandidate.name,
         role: d.relocationAssessment.bestCandidate.facilityRole,
-        suitability: d.relocationAssessment.destinationSafety.destinationSafetyStatus === "SAFE" ? "PREFERRED" : d.relocationAssessment.destinationSafety.destinationSafetyStatus,
+        suitability: d.relocationAssessment.destinationSafety.destinationSafetyStatus === "SAFE"
+          ? "PREFERRED"
+          : d.relocationAssessment.destinationSafety.destinationSafetyStatus,
         distanceKm: d.routingAssessment.distanceKm,
       } : null,
-      evacuationRoute: {
-        isRoadRoute: d.routingAssessment.isRoadRoute,
-        distanceKm: d.routingAssessment.distanceKm,
-        travelTimeMinutes: d.routingAssessment.durationMinutes,
-        sourceNote: d.routingAssessment.sourceNote,
-      },
+      evacuationRoute: d.hazardAssessment.tier === "GREEN"
+        ? {
+            isRoadRoute: false,
+            distanceKm: null,
+            travelTimeMinutes: null,
+            sourceNote: "Relocation not required under GREEN baseline conditions.",
+          }
+        : {
+            isRoadRoute: d.routingAssessment.isRoadRoute,
+            distanceKm: d.routingAssessment.distanceKm,
+            travelTimeMinutes: d.routingAssessment.durationMinutes,
+            sourceNote: d.routingAssessment.sourceNote,
+          },
       weatherConditions: indiaCtx?.environment ? {
         temperatureC: indiaCtx.environment.temperatureC,
         precipitationMm: indiaCtx.environment.precipitationMm,

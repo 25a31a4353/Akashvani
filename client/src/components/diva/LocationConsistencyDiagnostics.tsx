@@ -54,7 +54,7 @@ export function LocationConsistencyDiagnostics({
     {
       name: "Decision Context",
       status: context?.decision ? "AVAILABLE" : "UNAVAILABLE",
-      detail: context?.decision ? `Decision ID: ${context.decision.decisionId} · Tier: ${context.decision.recommendedAction.tier}` : "Canonical decision pipeline awaiting location context",
+      detail: context?.decision ? `Decision ID: ${context.decision.decisionId} · Tier: ${context.decision.hazardAssessment.tier} · Priority: ${context.decision.responsePriority.priorityLevel} (${context.decision.responsePriority.priorityScore}/100)` : "Canonical decision pipeline awaiting location context",
       source: "ResQ Canonical Decision Engine V3.1",
       timestamp: context?.decision?.decisionTimestamp,
     },
@@ -73,9 +73,13 @@ export function LocationConsistencyDiagnostics({
     },
     {
       name: "Hazard Exposure Profile",
-      status: context?.hazardProfile?.redZone ? "AVAILABLE" : "UNAVAILABLE",
-      detail: context?.hazardProfile?.redZone ? `Primary: ${context.hazardProfile.redZone.primaryHazard} (Score: ${context.hazardProfile.redZone.score}/100)` : "Screening baseline only",
-      source: "GSI Landslide / BIS IS 1893 Seismic / CWC Flood",
+      status: context?.decision?.hazardAssessment || context?.hazardProfile?.redZone ? "AVAILABLE" : "UNAVAILABLE",
+      detail: context?.decision?.hazardAssessment
+        ? `Primary: ${context.decision.hazardAssessment.primaryHazard} · ${context.decision.hazardAssessment.tier} (Score: ${context.decision.hazardAssessment.compositeHazardScore}/100)`
+        : context?.hazardProfile?.redZone
+        ? `Primary: ${context.hazardProfile.redZone.primaryHazard} (Score: ${context.hazardProfile.redZone.score}/100)`
+        : "Screening baseline only",
+      source: context?.decision?.hazardAssessment?.provenance.sourceName ?? "GSI Landslide / BIS IS 1893 Seismic / CWC Flood",
     },
     {
       name: "Facility Registry (OSM)",

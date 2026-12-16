@@ -395,31 +395,40 @@ export function DivaMap({
     if (canonicalMapState?.riskTier === "GREEN") {
       return null;
     }
-    if (canonicalMapState?.route && canonicalMapState.route.coordinates && canonicalMapState.route.coordinates.length > 0) {
+    if (canonicalDecision?.hazardAssessment) {
+      const routeState = canonicalMapState?.route;
+      const hasAnyDestination = Boolean(canonicalMapState?.destinationMarker || routeState);
+      if (!hasAnyDestination) {
+        return null;
+      }
+      const routeCoords = routeState?.isRoadRoute && routeState.coordinates && routeState.coordinates.length > 0
+        ? routeState.coordinates
+        : [];
       return {
-        originLabel: canonicalMapState.originMarker?.label ?? active?.location.name ?? "Vulnerable Habitation",
-        destinationLabel: canonicalMapState.destinationMarker?.label ?? "Safe Relocation Haven",
-        originCoords: (canonicalMapState.originMarker?.coordinates ?? [
-          data?.relocationOrigin?.longitude ?? canonicalMapState.route.coordinates[0][0],
-          data?.relocationOrigin?.latitude ?? canonicalMapState.route.coordinates[0][1]
+        originLabel: canonicalMapState?.originMarker?.label ?? active?.location.name ?? "Vulnerable Habitation",
+        destinationLabel: canonicalMapState?.destinationMarker?.label ?? "Safe Relocation Haven",
+        originCoords: (canonicalMapState?.originMarker?.coordinates ?? [
+          active?.location.longitude ?? data?.center?.[0] ?? 0,
+          active?.location.latitude ?? data?.center?.[1] ?? 0,
         ]) as [number, number],
-        destinationCoords: (canonicalMapState.destinationMarker?.coordinates ?? [
-          data?.relocationDestination?.longitude ?? canonicalMapState.route.coordinates[canonicalMapState.route.coordinates.length - 1][0],
-          data?.relocationDestination?.latitude ?? canonicalMapState.route.coordinates[canonicalMapState.route.coordinates.length - 1][1]
-        ]) as [number, number],
-        coordinates: canonicalMapState.route.coordinates,
-        distanceKm: canonicalMapState.route.distanceKm ?? 0,
-        travelTimeMinutes: canonicalMapState.route.durationMinutes ?? 0,
-        isRoadRoute: canonicalMapState.route.isRoadRoute,
+        destinationCoords: (canonicalMapState?.destinationMarker?.coordinates ?? (
+          routeCoords.length > 0
+            ? routeCoords[routeCoords.length - 1]
+            : [active?.location.longitude ?? 0, active?.location.latitude ?? 0]
+        )) as [number, number],
+        coordinates: routeCoords,
+        distanceKm: routeState?.distanceKm ?? canonicalDecision.routingAssessment.distanceKm ?? 0,
+        travelTimeMinutes: routeState?.durationMinutes ?? canonicalDecision.routingAssessment.durationMinutes ?? 0,
+        isRoadRoute: Boolean(routeState?.isRoadRoute),
         routingSource: "OSRM_LIVE_NETWORK" as const,
-        routingStatus: canonicalMapState.route.isRoadRoute ? ("AVAILABLE" as const) : ("ROAD_ROUTING_UNAVAILABLE" as const),
-        timestamp: canonicalDecision?.decisionTimestamp ?? new Date().toISOString(),
-        classification: (canonicalMapState.riskTier === "UNKNOWN" ? "ORANGE" : canonicalMapState.riskTier) as any,
-        hazardType: canonicalMapState.primaryHazard,
-        safeRole: canonicalMapState.destinationMarker?.role ?? "Safe Relocation Facility",
-        capacity: canonicalMapState.destinationMarker?.capacity ?? null,
-        capacityStatus: canonicalMapState.destinationMarker?.capacity ? ("VERIFIED" as const) : ("UNAVAILABLE" as const),
-        safetyStatus: (canonicalMapState.destinationMarker?.safetyStatus as any) ?? (canonicalDecision?.relocationAssessment?.destinationSafety?.destinationSafetyStatus ?? "UNKNOWN"),
+        routingStatus: routeState?.isRoadRoute ? ("AVAILABLE" as const) : ("ROAD_ROUTING_UNAVAILABLE" as const),
+        timestamp: canonicalDecision.decisionTimestamp ?? new Date().toISOString(),
+        classification: (canonicalMapState?.riskTier === "UNKNOWN" ? "ORANGE" : canonicalMapState?.riskTier ?? "ORANGE") as any,
+        hazardType: canonicalMapState?.primaryHazard ?? canonicalDecision.hazardAssessment.primaryHazard,
+        safeRole: canonicalMapState?.destinationMarker?.role ?? "Safe Relocation Facility",
+        capacity: canonicalMapState?.destinationMarker?.capacity ?? null,
+        capacityStatus: canonicalMapState?.destinationMarker?.capacity ? ("VERIFIED" as const) : ("UNAVAILABLE" as const),
+        safetyStatus: (canonicalMapState?.destinationMarker?.safetyStatus as any) ?? (canonicalDecision.relocationAssessment?.destinationSafety?.destinationSafetyStatus ?? "UNKNOWN"),
       };
     }
     if (data?.relocationRoute && data.relocationRoute.coordinates && data.relocationRoute.coordinates.length > 0) {
@@ -475,11 +484,34 @@ export function DivaMap({
     
     // Canonical Destination Safety and Capacity Note
     const canonicalDestMarker = canonicalMapState?.destinationMarker;
-    const destSafetyStatus = (canonicalDestMarker?.safetyStatus ?? (data?.relocationDestination?.suitability === "PREFERRED" ? "SAFE" : "UNKNOWN")).toUpperCase();
+    const isCanonicalGreen = canonicalDecision?.hazardAssessment?.tier === "GREEN";
+    const destSafetyStatus = (canonicalDestMarker?.safetyStatus ?? (canonicalDecision?.relocationAssessment?.destinationSafety?.destinationSafetyStatus) ?? (data?.relocationDestination?.suitability === "PREFERRED" ? "SAFE" : data?.relocationDestination?.suitability === "CONDITIONAL" ? "CONDITIONAL" : "UNKNOWN")).toUpperCase();
     const destCapacity = canonicalDestMarker?.capacity ?? effectiveRoute?.capacity ?? null;
     const capacityText = destCapacity !== null && destCapacity !== undefined && Number(destCapacity) > 0
       ? `Capacity: ~${Number(destCapacity).toLocaleString()} persons`
-      : "Capacity: UNKNOWN (Field Verification Required)";
+      : "Capacity: UNAVAILABLE (Field Verification Required)";
+
+    const hasCanonicalDestination = !isCanonicalGreen && Boolean(canonicalDestMarker);
+    const hasDestinationFeature = Boolean(canonicalDecision?.hazardAssessment ? hasCanonicalDestination : effectiveRoute);
+    const destCoords = canonicalDestMarker?.coordinates ?? effectiveRoute?.destinationCoords;
+    const destName = canonicalDestMarker?.label ?? effectiveRoute?.destinationLabel ?? "Candidate Destination";
+    const destRole = canonicalDestMarker?.role ?? effectiveRoute?.safeRole ?? "Safe Relocation Facility";
+
+    const hasOriginFeature = Boolean(
+      canonicalDecision?.hazardAssessment
+        ? (!isCanonicalGreen && canonicalMapState?.originMarker)
+        : effectiveRoute
+    );
+    const originCoords = canonicalMapState?.originMarker?.coordinates ?? effectiveRoute?.originCoords;
+    const originName = canonicalMapState?.originMarker?.label ?? effectiveRoute?.originLabel ?? "Vulnerable Habitation";
+    const originExposure = canonicalMapState?.originMarker?.exposureLevel ?? effectiveRoute?.classification ?? "UNKNOWN";
+    const originPopulation = canonicalMapState?.originMarker?.population ?? data.relocationOrigin?.population ?? null;
+    const originHazard = canonicalMapState?.primaryHazard ?? effectiveRoute?.hazardType ?? "Multi-Hazard Screening";
+
+    const activePriorityLevel = canonicalDecision?.responsePriority?.priorityLevel;
+    const activePriorityScore = canonicalDecision?.responsePriority?.priorityScore;
+    const activeHazardTier = canonicalDecision?.hazardAssessment?.tier;
+    const activeHazardScore = canonicalDecision?.hazardAssessment?.compositeHazardScore;
 
     return {
       areas: { type: "FeatureCollection" as const, features: (active ? [] : data.areas).map(area => ({ type: "Feature" as const, properties: { ...area, markerColor: riskColor(area.hazardSeverity) }, geometry: { type: "Point" as const, coordinates: [area.longitude, area.latitude] } })) },
@@ -489,8 +521,8 @@ export function DivaMap({
         features: [{
           type: "Feature" as const,
           properties: {
-            destinationLabel: effectiveRoute?.destinationLabel ?? "Safe Relocation Haven",
-            originLabel: effectiveRoute?.originLabel ?? "Vulnerable Origin",
+            destinationLabel: destName,
+            originLabel: originName,
             distanceKm: effectiveRoute?.distanceKm ?? null,
             travelTimeMinutes: effectiveRoute?.travelTimeMinutes ?? null,
             isRoadRoute: true,
@@ -509,32 +541,32 @@ export function DivaMap({
           geometry: { type: "Point" as const, coordinates: midCoord }
         }]
       } : emptyCollection,
-      relocationDestination: effectiveRoute ? {
+      relocationDestination: hasDestinationFeature && destCoords ? {
         type: "FeatureCollection" as const,
         features: [{
           type: "Feature" as const,
           properties: {
-            name: effectiveRoute.destinationLabel,
-            role: effectiveRoute.safeRole ?? "Safe Relocation Facility",
+            name: destName,
+            role: destRole,
             safetyStatus: destSafetyStatus,
-            suitability: destSafetyStatus === "SAFE" ? "PREFERRED" : destSafetyStatus === "CONDITIONAL" ? "CONDITIONAL" : "UNKNOWN",
+            suitability: destSafetyStatus === "SAFE" ? "PREFERRED" : destSafetyStatus === "CONDITIONAL" ? "CONDITIONAL" : destSafetyStatus === "UNSAFE" ? "UNSUITABLE" : "UNKNOWN",
             capacityNote: capacityText,
             markerColor: destSafetyStatus === "SAFE" ? "#16a34a" : destSafetyStatus === "CONDITIONAL" ? "#ea580c" : destSafetyStatus === "UNSAFE" ? "#dc2626" : "#f59e0b",
           },
-          geometry: { type: "Point" as const, coordinates: effectiveRoute.destinationCoords }
+          geometry: { type: "Point" as const, coordinates: destCoords }
         }]
       } : emptyCollection,
-      relocationOrigin: effectiveRoute ? {
+      relocationOrigin: hasOriginFeature && originCoords ? {
         type: "FeatureCollection" as const,
         features: [{
           type: "Feature" as const,
           properties: {
-            name: effectiveRoute.originLabel,
-            exposureLevel: effectiveRoute.classification,
-            population: data.relocationOrigin?.population ?? null,
-            hazardType: effectiveRoute.hazardType ?? "Critical Hazard Zone",
+            name: originName,
+            exposureLevel: originExposure,
+            population: originPopulation,
+            hazardType: originHazard,
           },
-          geometry: { type: "Point" as const, coordinates: effectiveRoute.originCoords }
+          geometry: { type: "Point" as const, coordinates: originCoords }
         }]
       } : emptyCollection,
       relocationSim: simPoint && isRoadRouteVerified ? {
@@ -557,10 +589,17 @@ export function DivaMap({
               ? "CITY LOCATION"
               : "VILLAGE / HABITATION",
             coordinatesFormatted: `${active.location.latitude.toFixed(4)}°N, ${active.location.longitude.toFixed(4)}°E`,
-            priority: canonicalDecision?.recommendedAction?.tier ?? canonicalDecision?.responsePriority?.priorityLevel ?? active.screening.priority,
-            riskScore: canonicalDecision?.responsePriority?.priorityScore ?? active.screening.riskScore,
+            hazardTier: activeHazardTier ?? (active.redZone?.status === "LOW" ? "GREEN" : active.redZone?.status) ?? "UNAVAILABLE",
+            hazardScore: activeHazardScore ?? active.redZone?.score ?? null,
+            priority: activePriorityLevel === "UNKNOWN"
+              ? `UNKNOWN (Prelim. ${activePriorityScore}/100)`
+              : activePriorityLevel
+              ? `${activePriorityLevel} (${activePriorityScore}/100)`
+              : active.screening.priority,
+            priorityLevel: activePriorityLevel ?? active.screening.priority,
+            riskScore: activePriorityScore ?? active.screening.riskScore,
             markerColor: canonicalMapState?.tierColor ?? riskColor(active.screening.riskScore ?? 50),
-            primaryHazard: canonicalDecision?.hazardAssessment?.primaryHazard ?? "Hazard Screening",
+            primaryHazard: (canonicalDecision?.hazardAssessment?.primaryHazard ?? "Hazard Screening").replace(/_/g, " "),
             decisionId: canonicalDecision?.decisionId,
             snapshotHash: canonicalDecision?.decisionSnapshotHash,
           },
@@ -1094,9 +1133,10 @@ export function DivaMap({
         if (!feat || !feat.properties) return;
         const p = feat.properties as Record<string, unknown>;
         const name = String(p.name || "Vulnerable Habitation");
-        const exposureLevel = String(p.exposureLevel || "HIGH");
-        const pop = p.population !== null && p.population !== undefined && Number(p.population) > 0 ? Number(p.population).toLocaleString("en-IN") : "Census 2011 / SDMA";
-        const popupHtml = `<div style="font-family:inherit;padding:4px 2px;max-width:270px;color:#0f172a"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:13px;color:#0f172a;font-weight:700">📍 ${name}</strong><span style="background:#dc2626;color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;letter-spacing:0.04em">RED ZONE ORIGIN</span></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;margin-bottom:6px;display:grid;gap:4px"><div><span style="color:#64748b">Population:</span> <strong style="color:#1e293b">${pop}</strong></div><div><span style="color:#64748b">Exposure:</span> <strong style="color:#dc2626">${exposureLevel}</strong></div></div><div style="font-size:10px;font-weight:600;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:4px;padding:4px 6px">⚠️ Critical Hazard Vulnerability — Evacuation Required</div></div>`;
+        const exposureLevel = String(p.exposureLevel || "UNKNOWN").toUpperCase();
+        const badgeBg = exposureLevel === "CRITICAL" || exposureLevel === "RED" ? "#dc2626" : exposureLevel === "ORANGE" || exposureLevel === "HIGH" ? "#ea580c" : "#64748b";
+        const pop = p.population !== null && p.population !== undefined && Number(p.population) > 0 ? Number(p.population).toLocaleString("en-IN") : "Unavailable (Unverified)";
+        const popupHtml = `<div style="font-family:inherit;padding:4px 2px;max-width:270px;color:#0f172a"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:13px;color:#0f172a;font-weight:700">📍 ${name}</strong><span style="background:${badgeBg};color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;letter-spacing:0.04em">${exposureLevel} ORIGIN</span></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;margin-bottom:6px;display:grid;gap:4px"><div><span style="color:#64748b">Population:</span> <strong style="color:#1e293b">${pop}</strong></div><div><span style="color:#64748b">Exposure:</span> <strong style="color:${badgeBg}">${exposureLevel}</strong></div></div><div style="font-size:10px;font-weight:600;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:4px;padding:4px 6px">⚠️ Vulnerable Origin Habitation — Canonical Screening Active</div></div>`;
         new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "300px" }).setLngLat(event.lngLat).setHTML(popupHtml).addTo(map);
       };
       map.on("click", "relocation-origin-marker", showOriginPopup);
@@ -1111,11 +1151,12 @@ export function DivaMap({
         const name = String(p.name || "Evacuation Destination");
         const role = String(p.role || "Emergency Shelter").replace(/_/g, " ");
         const safetyStatus = String(p.safetyStatus || "UNKNOWN").toUpperCase();
-        const cap = String(p.capacityNote || "Capacity: UNKNOWN (Field Verification Required)");
+        const cap = String(p.capacityNote || "Capacity: UNAVAILABLE (Field Verification Required)");
         const isSafe = safetyStatus === "SAFE";
+        const icon = isSafe ? "🟢" : safetyStatus === "CONDITIONAL" ? "🟠" : safetyStatus === "UNSAFE" ? "🔴" : "🟡";
         const badgeColor = isSafe ? "#16a34a" : safetyStatus === "CONDITIONAL" ? "#ea580c" : safetyStatus === "UNSAFE" ? "#dc2626" : "#f59e0b";
         const badgeText = isSafe ? "VERIFIED SAFE DESTINATION" : safetyStatus === "CONDITIONAL" ? "CONDITIONAL DESTINATION" : safetyStatus === "UNSAFE" ? "REJECTED DESTINATION" : "CANDIDATE DESTINATION (SAFETY UNKNOWN)";
-        const popupHtml = `<div style="font-family:inherit;padding:4px 2px;max-width:290px;color:#0f172a"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:13px;color:#0f172a;font-weight:700">${isSafe ? "🟢" : "🟡"} ${name}</strong><span style="background:${badgeColor};color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;letter-spacing:0.04em">${badgeText}</span></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;margin-bottom:6px;display:grid;gap:4px"><div><span style="color:#64748b">Role:</span> <strong style="color:#1e293b">${role}</strong></div><div><span style="color:#64748b">Safety Status:</span> <strong style="color:${badgeColor}">${safetyStatus}</strong></div><div><span style="color:#64748b">Capacity:</span> <strong style="color:#1e293b">${cap}</strong></div></div><div style="font-size:10px;font-weight:600;color:${isSafe ? "#166534" : "#92400e"};background:${isSafe ? "#f0fdf4" : "#fffbeb"};border:1px solid ${isSafe ? "#bbf7d0" : "#fef3c7"};border-radius:4px;padding:4px 6px">${isSafe ? "✓ Recommended Safe Evacuation Destination" : "⚠️ Candidate Facility — Field verification of structural integrity and carrying capacity required"}</div></div>`;
+        const popupHtml = `<div style="font-family:inherit;padding:4px 2px;max-width:290px;color:#0f172a"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:13px;color:#0f172a;font-weight:700">${icon} ${name}</strong><span style="background:${badgeColor};color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;letter-spacing:0.04em">${badgeText}</span></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;margin-bottom:6px;display:grid;gap:4px"><div><span style="color:#64748b">Role:</span> <strong style="color:#1e293b">${role}</strong></div><div><span style="color:#64748b">Safety Status:</span> <strong style="color:${badgeColor}">${safetyStatus}</strong></div><div><span style="color:#64748b">Capacity:</span> <strong style="color:#1e293b">${cap}</strong></div></div><div style="font-size:10px;font-weight:600;color:${isSafe ? "#166534" : "#92400e"};background:${isSafe ? "#f0fdf4" : "#fffbeb"};border:1px solid ${isSafe ? "#bbf7d0" : "#fef3c7"};border-radius:4px;padding:4px 6px">${isSafe ? "✓ Recommended Safe Evacuation Destination" : "⚠️ Candidate Facility — Field verification of structural integrity and carrying capacity required"}</div></div>`;
         new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "310px" }).setLngLat(event.lngLat).setHTML(popupHtml).addTo(map);
       };
       map.on("click", "relocation-route-destination", showDestPopup);
@@ -1145,12 +1186,13 @@ export function DivaMap({
         if (!feat || !feat.properties) return;
         const p = feat.properties as Record<string, unknown>;
         const name = String(p.name || "Selected Location");
-        const priority = String(p.priority || "MODERATE");
-        const score = p.riskScore !== undefined && p.riskScore !== null ? `${p.riskScore}/100` : "N/A";
-        const hazard = String(p.primaryHazard || "Multi-Hazard Assessment");
+        const hazardTier = String(p.hazardTier || "UNAVAILABLE");
+        const hazardScore = p.hazardScore !== undefined && p.hazardScore !== null ? `${p.hazardScore}/100` : "Unavailable";
+        const priority = String(p.priority || "UNAVAILABLE");
+        const hazard = String(p.primaryHazard || "UNAVAILABLE");
         const decId = p.decisionId ? String(p.decisionId) : null;
-        const color = priority === "RED" ? "#dc2626" : priority === "ORANGE" ? "#ea580c" : priority === "GREEN" ? "#16a34a" : "#475569";
-        const popupHtml = `<div style="font-family:inherit;padding:4px 2px;max-width:280px;color:#0f172a"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:13px;color:#0f172a;font-weight:700">📍 ${name}</strong><span style="background:${color};color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px">${priority} TIER</span></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;margin-bottom:6px;display:grid;gap:4px"><div><span style="color:#64748b">Primary Hazard:</span> <strong style="color:#0f172a">${hazard}</strong></div><div><span style="color:#64748b">Priority Score:</span> <strong style="color:${color}">${score}</strong></div>${decId ? `<div><span style="color:#64748b">Canonical Decision:</span> <strong style="color:#0284c7;font-size:10px">${decId}</strong></div>` : ""}</div><div style="font-size:9.5px;color:#475569">Single canonical ResQ Decision Context — Map and Decision synchronized.</div></div>`;
+        const color = hazardTier === "RED" ? "#dc2626" : hazardTier === "ORANGE" ? "#ea580c" : hazardTier === "GREEN" ? "#16a34a" : "#475569";
+        const popupHtml = `<div style="font-family:inherit;padding:4px 2px;max-width:290px;color:#0f172a"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px"><strong style="font-size:13px;color:#0f172a;font-weight:700">📍 ${name}</strong><span style="background:${color};color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px">${hazardTier} (${hazardScore})</span></div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;margin-bottom:6px;display:grid;gap:4px"><div><span style="color:#64748b">Primary Hazard:</span> <strong style="color:#0f172a">${hazard}</strong></div><div><span style="color:#64748b">Response Priority:</span> <strong style="color:#334155">${priority}</strong></div>${decId ? `<div><span style="color:#64748b">Canonical Decision:</span> <strong style="color:#0284c7;font-size:10px">${decId}</strong></div>` : ""}</div><div style="font-size:9.5px;color:#475569">Single canonical ResQ Decision Context — Map and Decision synchronized.</div></div>`;
         new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: "300px" }).setLngLat(event.lngLat).setHTML(popupHtml).addTo(map);
       });
       map.on("mouseenter", "active-marker", () => { map.getCanvas().style.cursor = "pointer"; });
@@ -1488,9 +1530,21 @@ export function DivaMap({
                       <p className="font-semibold text-white truncate text-[11px]">{currentNav.destinationLabel}</p>
                       <p className={cn(
                         "text-[9px] font-bold uppercase",
-                        currentNav.safetyStatus === "SAFE" ? "text-emerald-400" : "text-amber-400"
+                        currentNav.safetyStatus === "SAFE"
+                          ? "text-emerald-400"
+                          : currentNav.safetyStatus === "CONDITIONAL"
+                          ? "text-amber-400"
+                          : currentNav.safetyStatus === "UNSAFE"
+                          ? "text-rose-400"
+                          : "text-slate-400"
                       )}>
-                        {currentNav.safetyStatus === "SAFE" ? "Safest Validated Destination" : "Candidate Destination (Safety Unknown)"} · Center map
+                        {currentNav.safetyStatus === "SAFE"
+                          ? "Safest Validated Destination"
+                          : currentNav.safetyStatus === "CONDITIONAL"
+                          ? "CONDITIONAL Destination (Field Verification)"
+                          : currentNav.safetyStatus === "UNSAFE"
+                          ? "Rejected Destination (Hazard Conflict)"
+                          : "Candidate Destination (Safety Unknown)"} · Center map
                       </p>
                     </div>
                   </button>

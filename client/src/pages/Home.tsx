@@ -8,6 +8,7 @@ import { IndiaLocationSearch } from "@/components/diva/IndiaLocationSearch";
 import { HistoricalLab } from "@/components/diva/HistoricalLab";
 import { ReportArchiveList } from "@/components/diva/ReportArchiveList";
 import { IndiaContextSidebar, IndiaLocationSummaryStrip, SelectedLocationCandidateCapacityTable, SelectedLocationForecast, SelectedLocationForecastDetails, SelectedLocationHazardDecisionPanel, SelectedLocationPriorityDecisionTable, SelectedLocationPriorityQueue, SelectedLocationRelocationPanel, SelectedLocationReportAction, lookupRealDistrict } from "@/components/diva/SelectedLocationDecisionPanels";
+import { canonicalTierBadgeClass, formatHazardLabel, resolveCanonicalDecisionState } from "@/components/diva/canonicalDecisionUi";
 import { AssamDisasterHistory } from "@/components/diva/AssamDisasterHistory";
 import { AssamStateProfile } from "@/components/diva/AssamStateProfile";
 import { MetricCard } from "@/components/diva/MetricCard";
@@ -195,6 +196,7 @@ export default function Home() {
 
   // Canonical ResQ Decision references (Phase 2 & 16 Invariant)
   const canonicalDecision = mapLocationContext?.decision;
+  const canonicalState = useMemo(() => resolveCanonicalDecisionState(mapLocationContext), [mapLocationContext]);
   const isGreenBaseline = canonicalDecision?.hazardAssessment?.tier === "GREEN";
   const canonicalOriginMarker = canonicalDecision?.mapState?.originMarker;
   const canonicalDestinationMarker = canonicalDecision?.mapState?.destinationMarker;
@@ -203,18 +205,18 @@ export default function Home() {
     name: canonicalDecision.exposureAssessment.selectedOriginHabitation.name,
     latitude: canonicalDecision.exposureAssessment.selectedOriginHabitation.latitude,
     longitude: canonicalDecision.exposureAssessment.selectedOriginHabitation.longitude,
-    exposureLevel: canonicalDecision.exposureAssessment.selectedOriginHabitation.exposureLevel ?? "CRITICAL",
+    exposureLevel: canonicalDecision.exposureAssessment.selectedOriginHabitation.exposureLevel ?? canonicalDecision.hazardAssessment.tier,
     population: canonicalDecision.exposureAssessment.selectedOriginHabitation.population,
     hazardType: canonicalDecision.exposureAssessment.selectedOriginHabitation.hazardType ?? canonicalDecision.hazardAssessment.primaryHazard,
-    insideHazardZone: true,
+    insideHazardZone: canonicalDecision.exposureAssessment.selectedOriginHabitation.insideHazardZone,
   } : (canonicalOriginMarker ? {
     name: canonicalOriginMarker.label,
     latitude: canonicalOriginMarker.coordinates[1],
     longitude: canonicalOriginMarker.coordinates[0],
-    exposureLevel: canonicalOriginMarker.exposureLevel ?? "CRITICAL",
+    exposureLevel: canonicalOriginMarker.exposureLevel ?? canonicalDecision?.hazardAssessment?.tier ?? "UNKNOWN",
     population: canonicalOriginMarker.population,
     hazardType: canonicalDecision?.mapState?.primaryHazard ?? "Red Zone Exposure",
-    insideHazardZone: true,
+    insideHazardZone: !isGreenBaseline,
   } : null);
 
   const selectedVulnerableHabitation = useMemo(() => {
@@ -226,24 +228,27 @@ export default function Home() {
       name: `${indiaLocation.name} (Screened Origin)`,
       latitude: indiaLocation.latitude,
       longitude: indiaLocation.longitude,
-      exposureLevel: "CRITICAL",
+      exposureLevel: canonicalState.hazardTier,
       population: mapLocationContext?.decision?.exposureAssessment?.populationValue ?? indiaLocation.population ?? null,
       hazardType: mapLocationContext?.decision?.hazardAssessment?.primaryHazard ?? "Red Zone Hazard Screening",
-      insideHazardZone: true,
+      insideHazardZone: !isGreenBaseline,
     };
-  }, [canonicalOrigin, districtExposed, districtHabitations, exposedHabitations, indiaLocation, mapLocationContext, realDistrict]);
+  }, [canonicalOrigin, canonicalState.hazardTier, districtExposed, districtHabitations, exposedHabitations, indiaLocation, isGreenBaseline, mapLocationContext, realDistrict]);
+
+  const mapDestSuitability = (status?: string) =>
+    status === "SAFE" ? "PREFERRED" : status === "CONDITIONAL" ? "CONDITIONAL" : status === "UNSAFE" ? "UNSUITABLE" : "UNKNOWN";
 
   const canonicalDestination = canonicalDecision?.relocationAssessment?.bestCandidate ? {
     name: canonicalDecision.relocationAssessment.bestCandidate.name,
     facilityRole: canonicalDecision.relocationAssessment.bestCandidate.facilityRole,
-    relocationSuitability: canonicalDecision.relocationAssessment.destinationSafety?.destinationSafetyStatus === "SAFE" ? "PREFERRED" : "CONDITIONAL",
+    relocationSuitability: mapDestSuitability(canonicalDecision.relocationAssessment.destinationSafety?.destinationSafetyStatus),
     latitude: canonicalDecision.relocationAssessment.bestCandidate.latitude,
     longitude: canonicalDecision.relocationAssessment.bestCandidate.longitude,
     capacity: canonicalDecision.relocationAssessment.bestCandidate.capacity,
   } : (canonicalDestinationMarker ? {
     name: canonicalDestinationMarker.label,
     facilityRole: canonicalDestinationMarker.role,
-    relocationSuitability: canonicalDestinationMarker.safetyStatus === "SAFE" ? "PREFERRED" : "CONDITIONAL",
+    relocationSuitability: mapDestSuitability(canonicalDestinationMarker.safetyStatus),
     latitude: canonicalDestinationMarker.coordinates[1],
     longitude: canonicalDestinationMarker.coordinates[0],
     capacity: canonicalDestinationMarker.capacity,
@@ -251,7 +256,7 @@ export default function Home() {
 
   const destinationCandidate = useMemo(() => {
     if (isGreenBaseline) return null;
-    if (canonicalDestination) return canonicalDestination;
+    if (canonicalDecision) return canonicalDestination;
     if (relRec && realDistrict && relRec.sourceAreaId?.toLowerCase() === realDistrict.id.toLowerCase()) {
       if (relRec.bestCandidate) return relRec.bestCandidate;
       const alt = (relRec.conditionalAlternatives ?? []).find((f: any) => f.latitude != null && f.longitude != null);
@@ -260,7 +265,7 @@ export default function Home() {
       if (near) return near;
     }
     return null;
-  }, [canonicalDestination, isGreenBaseline, realDistrict, relRec]);
+  }, [canonicalDecision, canonicalDestination, isGreenBaseline, realDistrict, relRec]);
 
   const origLat = selectedVulnerableHabitation.latitude;
   const origLon = selectedVulnerableHabitation.longitude;
@@ -283,6 +288,7 @@ export default function Home() {
     },
     {
       enabled: Boolean(
+        !canonicalDecision &&
         isCandidateNearby &&
         selectedVulnerableHabitation &&
         destinationCandidate &&
@@ -307,9 +313,9 @@ export default function Home() {
     latitude: selectedVulnerableHabitation.latitude,
     longitude: selectedVulnerableHabitation.longitude,
     name: selectedVulnerableHabitation.name,
-    exposureLevel: selectedVulnerableHabitation.exposureLevel ?? "CRITICAL",
+    exposureLevel: selectedVulnerableHabitation.exposureLevel ?? "UNKNOWN",
     population: selectedVulnerableHabitation.population ?? null,
-    hazardType: selectedVulnerableHabitation.hazardType ?? "Red Zone Exposure",
+    hazardType: selectedVulnerableHabitation.hazardType ?? "Multi-Hazard Screening",
   };
 
   const relocationDestination = destinationCandidate && isCandidateNearby ? {
@@ -317,24 +323,22 @@ export default function Home() {
     longitude: destinationCandidate.longitude,
     name: destinationCandidate.name,
     role: (destinationCandidate as any).facilityRole ?? (destinationCandidate as any).role ?? "Relocation Safe Haven",
-    suitability: (destinationCandidate as any).relocationSuitability ?? (destinationCandidate as any).suitability ?? "PREFERRED",
+    suitability: (destinationCandidate as any).relocationSuitability ?? (destinationCandidate as any).suitability ?? "CONDITIONAL",
     capacityNote: (destinationCandidate as any).capacity ? `${(destinationCandidate as any).capacity} capacity` : "Capacity unavailable from open mapping sources",
   } : undefined;
 
-  const planningCorridorFallback = !isGreenBaseline && isCandidateNearby && destinationCandidate ? {
+  const planningCorridorFallback = !canonicalDecision && !isGreenBaseline && isCandidateNearby && destinationCandidate ? {
     coordinates: [
       [origLon, origLat],
-      [(origLon * 2 + dstLon) / 3 - 0.003, (origLat * 2 + dstLat) / 3 + 0.005],
-      [(origLon + dstLon * 2) / 3 + 0.003, (origLat + dstLat * 2) / 3 + 0.007],
       [dstLon, dstLat],
     ],
     destinationLabel: destinationCandidate.name,
     originLabel: selectedVulnerableHabitation.name,
-    distanceKm: calcDistKm,
-    travelTimeMinutes: calcMinutes,
-    isRoadRoute: true,
+    distanceKm: Math.round(straightDistKm * 10) / 10,
+    travelTimeMinutes: null,
+    isRoadRoute: false,
     isPlanningCorridor: true as const,
-    sourceNote: `Emergency road corridor: ${calcDistKm} km (~${calcMinutes} min). Road navigation active.`,
+    sourceNote: `Direct geometric distance: ${(Math.round(straightDistKm * 10) / 10)} km (OSRM road route unavailable — not a road route).`,
   } : undefined;
   const selectedContextLoading = Boolean(initialIndiaLocation.requested) && (indiaContextRequest.isLoading || (indiaContextRequest.isFetching && indiaContextRequest.data?.location.id !== indiaLocation.id));
   const mappedAreas = useMemo(() => filteredQuery.data ? filteredQuery.data.map(item => item.area) : allAreas, [allAreas, filteredQuery.data]);
@@ -351,16 +355,20 @@ export default function Home() {
     const canonicalRoute = canonicalMapState?.route;
     const canonicalReloc = mapLocationContext?.decision?.relocationAssessment;
 
-    const effectiveRelocationRoute = canonicalRoute && canonicalRoute.coordinates.length > 0 ? {
-      coordinates: canonicalRoute.coordinates,
-      destinationLabel: canonicalMapState.destinationMarker?.label ?? destinationCandidate?.name ?? "Designated Shelter",
-      originLabel: canonicalMapState.originMarker?.label ?? selectedVulnerableHabitation?.name ?? "Vulnerable Origin",
-      distanceKm: canonicalRoute.distanceKm,
-      travelTimeMinutes: canonicalRoute.durationMinutes,
-      isRoadRoute: canonicalRoute.isRoadRoute,
-      isPlanningCorridor: !canonicalRoute.isRoadRoute,
-      sourceNote: canonicalRoute.displayBadge,
-    } : (verifiedRoadRoute ?? planningCorridorFallback);
+    const effectiveRelocationRoute = canonicalDecision
+      ? (canonicalRoute && canonicalRoute.coordinates.length > 0 && canonicalRoute.isRoadRoute
+          ? {
+              coordinates: canonicalRoute.coordinates,
+              destinationLabel: canonicalMapState?.destinationMarker?.label ?? destinationCandidate?.name ?? "Designated Shelter",
+              originLabel: canonicalMapState?.originMarker?.label ?? selectedVulnerableHabitation?.name ?? "Vulnerable Origin",
+              distanceKm: canonicalRoute.distanceKm,
+              travelTimeMinutes: canonicalRoute.durationMinutes,
+              isRoadRoute: canonicalRoute.isRoadRoute,
+              isPlanningCorridor: !canonicalRoute.isRoadRoute,
+              sourceNote: canonicalRoute.displayBadge,
+            }
+          : undefined)
+      : (verifiedRoadRoute ?? planningCorridorFallback);
 
     const effectiveOrigin = canonicalMapState?.originMarker ? {
       latitude: canonicalMapState.originMarker.coordinates[1],
@@ -371,16 +379,18 @@ export default function Home() {
       hazardType: canonicalMapState.primaryHazard,
     } : relocationOrigin;
 
-    const effectiveDestination = canonicalMapState?.destinationMarker ? {
-      latitude: canonicalMapState.destinationMarker.coordinates[1],
-      longitude: canonicalMapState.destinationMarker.coordinates[0],
-      name: canonicalMapState.destinationMarker.label,
-      role: canonicalMapState.destinationMarker.role,
-      suitability: canonicalMapState.destinationMarker.safetyStatus === "SAFE" ? "PREFERRED" : canonicalMapState.destinationMarker.safetyStatus,
-      capacityNote: canonicalReloc?.bestCandidate?.capacity != null
-        ? `${canonicalReloc.bestCandidate.capacity} verified capacity`
-        : "Capacity unverified (OSM/DDMA)",
-    } : relocationDestination;
+    const effectiveDestination = canonicalDecision
+      ? (canonicalMapState?.destinationMarker ? {
+          latitude: canonicalMapState.destinationMarker.coordinates[1],
+          longitude: canonicalMapState.destinationMarker.coordinates[0],
+          name: canonicalMapState.destinationMarker.label,
+          role: canonicalMapState.destinationMarker.role,
+          suitability: mapDestSuitability(canonicalMapState.destinationMarker.safetyStatus),
+          capacityNote: canonicalReloc?.bestCandidate?.capacity != null
+            ? `${canonicalReloc.bestCandidate.capacity} verified capacity`
+            : "Capacity unverified (OSM/DDMA)",
+        } : undefined)
+      : relocationDestination;
 
     return {
       ...mapData,
@@ -391,7 +401,7 @@ export default function Home() {
       relocationRoute: effectiveRelocationRoute,
       environment: mapLocationContext ? { latitude: mapLocationContext.location.latitude, longitude: mapLocationContext.location.longitude, temperatureC: mapLocationContext.environment.temperatureC, precipitationMm: mapLocationContext.environment.precipitationMm, usAqi: mapLocationContext.environment.usAqi, status: mapLocationContext.environment.status } : environmentQuery.data ? { latitude: selectedCoordinates.latitude, longitude: selectedCoordinates.longitude, temperatureC: environmentQuery.data.temperatureC, precipitationMm: environmentQuery.data.precipitationMm, usAqi: environmentQuery.data.usAqi, status: environmentQuery.data.status } : undefined
     };
-  }, [destinationCandidate, environmentQuery.data, mapData, mapLocationContext, planningCorridorFallback, relocationDestination, relocationOrigin, selectedCoordinates.latitude, selectedCoordinates.longitude, selectedVulnerableHabitation, verifiedRoadRoute]);
+  }, [canonicalDecision, destinationCandidate, environmentQuery.data, mapData, mapLocationContext, planningCorridorFallback, relocationDestination, relocationOrigin, selectedCoordinates.latitude, selectedCoordinates.longitude, selectedVulnerableHabitation, verifiedRoadRoute]);
 
   useEffect(() => { setNarrative(null); }, [selectedId]);
   useEffect(() => {
@@ -698,19 +708,14 @@ export default function Home() {
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-[#1d4f63]">
                       Location Decision Context
-                      {indiaContextQuery.data.redZone && (
-                        <span className={`ml-2 rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${
-                          indiaContextQuery.data.redZone.status === "RED" ? "bg-[#fee2e2] text-[#b91c1c]" :
-                          indiaContextQuery.data.redZone.status === "ORANGE" ? "bg-[#ffedd5] text-[#c2410c]" :
-                          indiaContextQuery.data.redZone.status === "YELLOW" ? "bg-[#fef9c3] text-[#a16207]" :
-                          "bg-[#dcfce7] text-[#15803d]"
-                        }`}>
-                          {indiaContextQuery.data.redZone.status} ZONE
+                      {(canonicalDecision || indiaContextQuery.data.redZone) && (
+                        <span className={cn("ml-2 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide", canonicalTierBadgeClass(canonicalState.hazardTier))}>
+                          {canonicalState.hazardTier} ZONE
                         </span>
                       )}
                     </p>
                     <p className="mt-0.5 truncate text-[10px] text-[#6e8b97]">
-                      {indiaContextQuery.data.location.name} · {indiaContextQuery.data.location.category} · Screening risk: {indiaContextQuery.data.screening.riskLevel}
+                      {indiaContextQuery.data.location.name} · {indiaContextQuery.data.location.category} · {canonicalDecision ? `Primary: ${formatHazardLabel(canonicalState.primaryHazard)} · Priority: ${canonicalState.priorityScoreText}` : `Screening risk: ${indiaContextQuery.data.screening.riskLevel}`}
                     </p>
                   </div>
                 </div>
@@ -726,10 +731,33 @@ export default function Home() {
           {indiaLocation.id === "india-assam" && <><AssamStateProfile /><AssamDisasterHistory />{indiaContextQuery.data && <SelectedLocationForecastDetails context={indiaContextQuery.data} />}</>}
           <section className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">{canonicalDecision ? (
             <>
-              <MetricCard label="Hazard classification" value={`${canonicalDecision.hazardAssessment.tier} (${canonicalDecision.hazardAssessment.compositeHazardScore}/100)`} detail={`Primary: ${canonicalDecision.hazardAssessment.primaryHazard.replace(/_/g, " ")}`} icon={ShieldAlert} accent={canonicalDecision.hazardAssessment.tier === "RED" ? "red" : canonicalDecision.hazardAssessment.tier === "ORANGE" ? "orange" : "teal"} />
-              <MetricCard label="Relocation priority" value={`${canonicalDecision.responsePriority.priorityLevel} (${canonicalDecision.responsePriority.priorityScore}/100)`} detail={`Confidence: ${canonicalDecision.confidence.level}`} icon={CircleAlert} accent={canonicalDecision.responsePriority.priorityLevel === "HIGH" ? "red" : "orange"} />
-              <MetricCard label="Exposed population" value={canonicalDecision.exposureAssessment.exposedPopulationEstimate != null ? formatHumanPopulation(canonicalDecision.exposureAssessment.exposedPopulationEstimate) : "Unverified"} detail={`${canonicalDecision.exposureAssessment.exposedHabitationsCount} exposed habitation(s)`} icon={Users} accent="teal" />
-              <MetricCard label="Carrying capacity" value={canonicalDecision.capacityAssessment.capacityVerified ? `${canonicalDecision.capacityAssessment.availableCapacity?.toLocaleString("en-IN")} beds` : "Capacity: Unavailable"} detail={`${canonicalDecision.capacityAssessment.eligibleRelocationShelters} eligible shelters (${canonicalDecision.capacityAssessment.hospitalsExcludedFromShelters} hospitals excluded)`} icon={Building2} />
+              <MetricCard
+                label="Hazard classification"
+                value={`${canonicalDecision.hazardAssessment.tier} (${canonicalDecision.hazardAssessment.compositeHazardScore}/100)`}
+                detail={`Primary: ${formatHazardLabel(canonicalDecision.hazardAssessment.primaryHazard)}`}
+                icon={ShieldAlert}
+                accent={canonicalDecision.hazardAssessment.tier === "RED" ? "red" : canonicalDecision.hazardAssessment.tier === "ORANGE" ? "orange" : canonicalDecision.hazardAssessment.tier === "GREEN" ? "teal" : "blue"}
+              />
+              <MetricCard
+                label="Relocation priority"
+                value={canonicalDecision.responsePriority.priorityLevel === "UNKNOWN" ? `UNKNOWN (Prelim. ${canonicalDecision.responsePriority.priorityScore}/100)` : `${canonicalDecision.responsePriority.priorityLevel} (${canonicalDecision.responsePriority.priorityScore}/100)`}
+                detail={canonicalDecision.responsePriority.priorityLevel === "UNKNOWN" ? `Confidence: ${canonicalDecision.confidence.level} · Missing: ${canonicalState.missingDataSummary}` : `Confidence: ${canonicalDecision.confidence.level}`}
+                icon={CircleAlert}
+                accent={canonicalDecision.responsePriority.priorityLevel === "HIGH" ? "red" : canonicalDecision.responsePriority.priorityLevel === "MEDIUM" ? "orange" : canonicalDecision.responsePriority.priorityLevel === "LOW" ? "teal" : "blue"}
+              />
+              <MetricCard
+                label="Exposed population"
+                value={canonicalDecision.exposureAssessment.exposedPopulationEstimate != null ? formatHumanPopulation(canonicalDecision.exposureAssessment.exposedPopulationEstimate) : "Unavailable"}
+                detail={`${canonicalDecision.exposureAssessment.exposedHabitationsCount} exposed habitation(s)${canonicalState.isGreenBaseline ? " · GREEN baseline" : ""}`}
+                icon={Users}
+                accent="teal"
+              />
+              <MetricCard
+                label="Carrying capacity"
+                value={canonicalDecision.capacityAssessment.capacityVerified ? `${canonicalDecision.capacityAssessment.availableCapacity?.toLocaleString("en-IN")} beds` : "Capacity: Unavailable"}
+                detail={`${canonicalDecision.capacityAssessment.eligibleRelocationShelters} eligible shelters (${canonicalDecision.capacityAssessment.hospitalsExcludedFromShelters} hospitals excluded)`}
+                icon={Building2}
+              />
             </>
           ) : (
             <><MetricCard label="Assessment areas" value={dashboardQuery.data.totals.habitations.toLocaleString()} detail="Within current demonstration extent" icon={MapPin} /><MetricCard label="Critical areas" value={dashboardQuery.data.totals.Critical.toLocaleString()} detail="Highest analytical risk class" icon={ShieldAlert} accent="red" /><MetricCard label="High-priority actions" value={dashboardQuery.data.totals.immediate.toLocaleString()} detail="Immediate relocation assessment" icon={CircleAlert} accent="orange" /><MetricCard label="Population exposed" value={formatHumanPopulation(dashboardQuery.data.totals.population)} detail="Scenario population across areas" icon={Users} accent="teal" /></>

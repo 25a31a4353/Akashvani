@@ -1,5 +1,6 @@
 import type { AssessmentAnalysis, AssessmentArea } from "@shared/diva";
 import type { IndiaLocation, IndiaLocationContext } from "@shared/india";
+import { formatHazardLabel, resolveCanonicalDecisionState } from "./canonicalDecisionUi";
 
 type RouteSource = {
   infrastructure: Array<{ name: string; longitude: number; latitude: number }>;
@@ -28,26 +29,36 @@ export function getRecommendedSite(analysis: AssessmentAnalysis) {
 
 export function buildSelectedLocationSummary(context: IndiaLocationContext) {
   const next = context.environment.forecast?.[0];
-  const popVal = context.decision?.exposureAssessment?.populationValue ?? context.location.population;
+  const canonical = resolveCanonicalDecisionState(context);
+  const popVal = canonical.areaPopulation;
   const popStr = popVal != null ? formatMapMetric(popVal) : "Unavailable";
 
   const facCountStr = context.infrastructure.status === "UNAVAILABLE"
     ? "Discovery unavailable"
     : formatMapMetric(context.infrastructure.items.length);
 
+  const hasCanonicalScores = Boolean(context.decision?.hazardAssessment && context.decision?.responsePriority);
+
   return {
     title: `${context.location.category}: ${context.location.name}`,
     subtitle: context.location.displayName,
     population: popStr,
-    risk: context.screening.riskScore == null ? "Unavailable" : `${context.screening.riskScore}/100`,
-    riskLevel: context.screening.riskLevel,
-    priority: context.screening.priority,
+    risk: hasCanonicalScores
+      ? `${canonical.hazardTier} (${canonical.hazardScore ?? "—"}/100)`
+      : context.screening.riskScore == null ? "Unavailable" : `${context.screening.riskScore}/100`,
+    riskLevel: hasCanonicalScores ? canonical.hazardTier : context.screening.riskLevel,
+    priority: hasCanonicalScores ? canonical.priorityScoreText : context.screening.priority,
+    priorityLevel: canonical.priorityLevel,
+    primaryHazard: canonical.primaryHazard ? formatHazardLabel(canonical.primaryHazard) : null,
     temperature: context.environment.temperatureC == null ? "Unavailable" : `${context.environment.temperatureC}°C`,
     precipitation: context.environment.precipitationMm == null ? "Unavailable" : `${context.environment.precipitationMm} mm`,
     airQuality: context.environment.usAqi == null ? "Unavailable" : `AQI ${context.environment.usAqi}`,
     nextForecast: next ? `${next.temperatureMinC ?? "—"}–${next.temperatureMaxC ?? "—"}°C` : "Unavailable",
     facilityCount: facCountStr,
-    action: context.screening.hazardContext,
+    action: hasCanonicalScores
+      ? (context.decision?.recommendedAction.headline ?? canonical.primaryDriverReason)
+      : context.screening.hazardContext,
+    routeSummary: canonical.routeSummaryText,
     source: context.location.source,
   };
 }
