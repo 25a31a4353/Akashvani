@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { lookupRealDistrict } from "../../client/src/components/diva/SelectedLocationDecisionPanels";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { IndiaLocationSummaryStrip, lookupRealDistrict } from "../../client/src/components/diva/SelectedLocationDecisionPanels";
+import { SelectedLocationInfrastructure } from "../../client/src/components/diva/SelectedLocationInfrastructure";
 import { buildResqAssistantContext } from "../../client/src/components/diva/ResqAiAssistant";
 import { buildSelectedLocationSummary } from "../../client/src/components/diva/mapCommandUi";
 import { buildLocationSignature, validateLocationConsistency } from "./locationSignature";
-import type { IndiaLocation, IndiaLocationContext } from "@shared/india";
+import { resolveHydrology } from "./multiState";
+import { discoverFacilitiesSync } from "./hazards/facilityDiscovery";
+import { evaluateCapacity } from "./decision/capacityEngine";
+import { evaluateExposure } from "./decision/exposureEngine";
+import { CENSUS_2011_STATE_POPULATION } from "./india";
+import { STATE_CONFIGURATIONS, type IndiaLocation, type IndiaLocationContext } from "@shared/india";
 
 describe("Phase 18: End-to-End Location Consistency & Anti-Leakage Invariants", () => {
   const assamLocation: IndiaLocation = {
@@ -245,5 +253,89 @@ describe("Phase 18: End-to-End Location Consistency & Anti-Leakage Invariants", 
       { locationId: "DIST-KL-WAY", state: "Kerala", latitude: 11.68, longitude: 76.13 }
     );
     expect(mismatch).toBe(false);
+  });
+
+  it("TEST 11: Pan-India state populations, river basins, statewide facilities, and state exposure resolve without empty gaps", () => {
+    for (const cfg of Object.values(STATE_CONFIGURATIONS)) {
+      expect(CENSUS_2011_STATE_POPULATION[cfg.name.toLowerCase()]).toBeGreaterThan(0);
+
+      const hydro = resolveHydrology(cfg.centroid[1], cfg.centroid[0], cfg.code);
+      expect(hydro.status).toBe("REGIONAL_MAPPING");
+      expect(hydro.basin).toBeTruthy();
+      expect(hydro.nearestRiver).toBeTruthy();
+
+      const facilities = discoverFacilitiesSync(cfg.centroid[1], cfg.centroid[0], 250, cfg.code, true);
+      expect(facilities.length).toBeGreaterThan(0);
+
+      const cap = evaluateCapacity(facilities, 5000, false);
+      expect(cap.eligibleRelocationShelters).toBeGreaterThan(0);
+    }
+
+    // Verify additional pan-India states outside the 13 focus states also resolve hydrology & Census 2011 population
+    for (const [name, code, lat, lon] of [
+      ["west bengal", "WB", 22.5726, 88.3639],
+      ["gujarat", "GJ", 23.0225, 72.5714],
+      ["madhya pradesh", "MP", 23.2599, 77.4126],
+      ["telangana", "TG", 17.385, 78.4867],
+      ["himachal pradesh", "HP", 31.1048, 77.1734],
+      ["jammu and kashmir", "JK", 34.0837, 74.7973],
+    ] as const) {
+      expect(CENSUS_2011_STATE_POPULATION[name]).toBeGreaterThan(0);
+      const hydro = resolveHydrology(lat, lon, code);
+      expect(hydro.status).toBe("REGIONAL_MAPPING");
+      expect(hydro.basin).toBeTruthy();
+      const facilities = discoverFacilitiesSync(lat, lon, 250, code, true);
+      expect(facilities.length).toBeGreaterThan(0);
+    }
+
+    // Verify state-scoped exposure resolves real HABITATION_SUM rather than 0 due to district-name mismatch
+    const stateExp = evaluateExposure(assamLocation, "Assam", "AS", 250, {
+      hazardClassification: "RED",
+      primaryHazardHint: "FLOOD",
+      hasActiveHazardEvidence: true,
+    });
+    expect(stateExp.exposedHabitationsCount).toBeGreaterThan(0);
+    expect(stateExp.exposedPopulationEstimate).toBeGreaterThan(0);
+    expect(stateExp.exposureMethod).toBe("HABITATION_SUM");
+  });
+
+  it("TEST 12: Curated baseline facility register displays mapped facilities cleanly in UI strips and infrastructure cards", () => {
+    const curatedCtx: IndiaLocationContext = {
+      location: assamLocation,
+      environment: {
+        temperatureC: 24,
+        precipitationMm: 0,
+        usAqi: 55,
+        pm25: 14,
+        observedAt: "2026-12-21T10:00:00.000Z",
+        forecast: [],
+        source: "Open-Meteo",
+        status: "LIVE MODELLED ENVIRONMENTAL CONTEXT",
+      },
+      infrastructure: {
+        status: "CURATED BASELINE FACILITY REGISTER",
+        items: [
+          { id: "OSM-AS-GHY-R1", name: "Assam Secretariat Relief Hub", type: "RELIEF_CENTRE", latitude: 26.14, longitude: 91.79 },
+        ],
+        source: "Curated facility directory",
+        observedAt: "2026-12-21T10:00:00.000Z",
+      },
+      screening: {
+        riskScore: 15,
+        riskLevel: "Low",
+        priority: "Low",
+        hazardContext: "Screening context",
+        populationContext: "Census 2011",
+        status: "SCREENED",
+      },
+    };
+
+    const stripHtml = renderToStaticMarkup(createElement(IndiaLocationSummaryStrip, { context: curatedCtx }));
+    expect(stripHtml).toContain("1 mapped nearby facilities");
+    expect(stripHtml).not.toContain("Facilities: Unavailable");
+
+    const infraHtml = renderToStaticMarkup(createElement(SelectedLocationInfrastructure, { context: curatedCtx }));
+    expect(infraHtml).toContain("Assam Secretariat Relief Hub");
+    expect(infraHtml).toContain("CURATED FACILITY REGISTER");
   });
 });

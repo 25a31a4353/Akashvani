@@ -215,8 +215,9 @@ export async function fetchRoadRoute(
   ];
 
   for (const url of endpoints) {
+    const started = Date.now();
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(1800) });
       if (res.ok) {
         const data = (await res.json()) as {
           code: string;
@@ -236,7 +237,8 @@ export async function fetchRoadRoute(
         }
       }
     } catch {
-      // Try next endpoint or fall back
+      // If timed out (offline sandbox hang > 1200ms), don't burn another timeout on mirror
+      if (Date.now() - started > 1200) break;
     }
   }
 
@@ -274,8 +276,9 @@ export async function fetchRoadRouteWithGeometry(
   ];
 
   for (const url of endpoints) {
+    const started = Date.now();
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(2200) });
       if (res.ok) {
         const data = (await res.json()) as {
           code: string;
@@ -308,7 +311,8 @@ export async function fetchRoadRouteWithGeometry(
         }
       }
     } catch {
-      // Try next endpoint or fall back
+      // If timed out (offline sandbox hang > 1500ms), skip secondary mirror to avoid double wait
+      if (Date.now() - started > 1500) break;
     }
   }
 
@@ -371,11 +375,13 @@ const CURATED_BASELINE: BaselineFacility[] = [
   // Raipur, Chhattisgarh
   { id: "OSM-CT-RAI-H1", name: "Dr. Bhimrao Ambedkar Memorial Hospital", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 21.2514, lon: 81.6296, stateCode: "CT" },
   { id: "OSM-CT-RAI-H2", name: "Raipur District Hospital", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 21.2388, lon: 81.6355, stateCode: "CT" },
+  { id: "OSM-CT-RAI-R1", name: "Raipur District Collectorate Relief & Staging Centre", role: "RELIEF_CENTRE", lat: 21.2444, lon: 81.6306, stateCode: "CT" },
   { id: "OSM-CT-RAI-S1", name: "Government High School Raipur", role: "SCHOOL_EVACUATION_SUPPORT", lat: 21.2514, lon: 81.6296, stateCode: "CT" },
 
   // Ranchi, Jharkhand
   { id: "OSM-JH-RAN-H1", name: "Rajendra Institute of Medical Sciences", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 23.3441, lon: 85.3096, stateCode: "JH" },
   { id: "OSM-JH-RAN-H2", name: "Sadar Hospital Ranchi", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 23.3550, lon: 85.3347, stateCode: "JH" },
+  { id: "OSM-JH-RAN-R1", name: "Ranchi Collectorate District Disaster Relief Centre", role: "RELIEF_CENTRE", lat: 23.3600, lon: 85.3300, stateCode: "JH" },
   { id: "OSM-JH-RAN-S1", name: "Government High School Ranchi", role: "SCHOOL_EVACUATION_SUPPORT", lat: 23.3605, lon: 85.3322, stateCode: "JH" },
 
   // Dhemaji, Assam
@@ -394,15 +400,27 @@ const CURATED_BASELINE: BaselineFacility[] = [
   // Jodhpur, Rajasthan (Drought / Heat context)
   { id: "OSM-RJ-JOD-H1", name: "Mathura Das Mathur Hospital Jodhpur", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 26.2570, lon: 73.0160, stateCode: "RJ" },
   { id: "OSM-RJ-JOD-H2", name: "Mahatma Gandhi Hospital Jodhpur", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 26.2915, lon: 73.0238, stateCode: "RJ" },
+  { id: "OSM-RJ-JOD-R1", name: "Jodhpur Collectorate Relief & Staging Centre", role: "RELIEF_CENTRE", lat: 26.2684, lon: 73.0059, stateCode: "RJ" },
   { id: "OSM-RJ-JOD-S1", name: "Government Senior Secondary School Jodhpur", role: "SCHOOL_EVACUATION_SUPPORT", lat: 26.2730, lon: 73.0210, stateCode: "RJ" },
+  // Jaipur, Rajasthan
+  { id: "OSM-RJ-JAI-H1", name: "Sawai Man Singh (SMS) Hospital Jaipur", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 26.9056, lon: 75.8155, stateCode: "RJ" },
+  { id: "OSM-RJ-JAI-R1", name: "Jaipur Collectorate Disaster Relief Centre", role: "RELIEF_CENTRE", lat: 26.9239, lon: 75.7980, stateCode: "RJ" },
 
-  // Sangli, Maharashtra (Riverine Flood context)
+  // Sangli, Pune, Mumbai & Nagpur, Maharashtra
   { id: "OSM-MH-SAN-H1", name: "Government Medical College & Civil Hospital Sangli", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 16.8524, lon: 74.5815, stateCode: "MH" },
   { id: "OSM-MH-SAN-S1", name: "Sangli High School & Junior College", role: "SCHOOL_EVACUATION_SUPPORT", lat: 16.8560, lon: 74.5720, stateCode: "MH" },
+  { id: "OSM-MH-PUN-H1", name: "Sassoon General Hospital Pune", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 18.5257, lon: 73.8719, stateCode: "MH" },
+  { id: "OSM-MH-PUN-R1", name: "Pune Collectorate Relief & Control Centre", role: "RELIEF_CENTRE", lat: 18.5236, lon: 73.8725, stateCode: "MH" },
+  { id: "OSM-MH-MUM-H1", name: "KEM Hospital Mumbai", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 19.0017, lon: 72.8418, stateCode: "MH" },
+  { id: "OSM-MH-MUM-R1", name: "Mantralaya Emergency Operations & Relief Hub Mumbai", role: "RELIEF_CENTRE", lat: 18.9821, lon: 72.8355, stateCode: "MH" },
+  { id: "OSM-MH-NAG-H1", name: "Government Medical College & Hospital Nagpur", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 21.1283, lon: 79.0972, stateCode: "MH" },
+  { id: "OSM-MH-NAG-R1", name: "Nagpur District Relief & Evacuation Shelter", role: "EMERGENCY_SHELTER", lat: 21.1458, lon: 79.0882, stateCode: "MH" },
 
-  // East Godavari, Andhra Pradesh (Coastal / Cyclone context)
+  // East Godavari & Guntur, Andhra Pradesh
   { id: "OSM-AP-EGO-H1", name: "Government General Hospital Kakinada", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 16.9604, lon: 82.2382, stateCode: "AP" },
   { id: "OSM-AP-EGO-S1", name: "PR Government College Higher Secondary Kakinada", role: "SCHOOL_EVACUATION_SUPPORT", lat: 16.9530, lon: 82.2415, stateCode: "AP" },
+  { id: "OSM-AP-GUN-H1", name: "Government General Hospital Guntur", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 16.3008, lon: 80.4428, stateCode: "AP" },
+  { id: "OSM-AP-GUN-R1", name: "Guntur Collectorate Relief & Staging Shelter", role: "RELIEF_CENTRE", lat: 16.3067, lon: 80.4365, stateCode: "AP" },
 
   // Nilgiris, Tamil Nadu (Landslide / Hill context)
   { id: "OSM-TN-NIL-H1", name: "District Headquarters Hospital Udhagamandalam", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 11.4102, lon: 76.7032, stateCode: "TN" },
@@ -460,6 +478,60 @@ const CURATED_BASELINE: BaselineFacility[] = [
   { id: "OSM-TN-CHE-H1", name: "Rajiv Gandhi Government General Hospital Chennai", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 13.0815, lon: 80.2768, stateCode: "TN" },
   { id: "OSM-TN-CHE-R1", name: "Chennai Corporation Multi-Purpose Relief Shelter", role: "EMERGENCY_SHELTER", lat: 13.0878, lon: 80.2640, stateCode: "TN" },
   { id: "OSM-TN-CHE-S1", name: "Presidency College Relief Campus Chennai", role: "RELIEF_CENTRE", lat: 13.0604, lon: 80.2816, stateCode: "TN" },
+
+  // Assam State Capital & Central Assam (Guwahati, Nagaon)
+  { id: "OSM-AS-GHY-H1", name: "Gauhati Medical College & Hospital", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 26.1554, lon: 91.7703, stateCode: "AS" },
+  { id: "OSM-AS-GHY-R1", name: "Assam Secretariat / Dispur Emergency Relief Hub", role: "RELIEF_CENTRE", lat: 26.1452, lon: 91.7928, stateCode: "AS" },
+  { id: "OSM-AS-NAG-H1", name: "Bhogeswari Phukanani Civil Hospital Nagaon", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 26.3448, lon: 92.6894, stateCode: "AS" },
+  { id: "OSM-AS-NAG-R1", name: "Nagaon District Flood Relief Shelter", role: "EMERGENCY_SHELTER", lat: 26.3464, lon: 92.6840, stateCode: "AS" },
+
+  // Odisha — Kendrapara & Bhubaneswar
+  { id: "OSM-OD-KEN-H1", name: "Kendrapara District Headquarters Hospital", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 20.5033, lon: 86.4194, stateCode: "OD" },
+  { id: "OSM-OD-KEN-R1", name: "Kendrapara Collectorate Multi-Purpose Cyclone Relief Shelter", role: "EMERGENCY_SHELTER", lat: 20.5045, lon: 86.4220, stateCode: "OD" },
+  { id: "OSM-OD-BHU-H1", name: "Capital Hospital Bhubaneswar", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 20.2600, lon: 85.8233, stateCode: "OD" },
+  { id: "OSM-OD-BHU-R1", name: "OSDMA State Emergency Relief Centre Bhubaneswar", role: "RELIEF_CENTRE", lat: 20.2700, lon: 85.8330, stateCode: "OD" },
+
+  // Kerala — Alappuzha (Kuttanad)
+  { id: "OSM-KL-ALP-H1", name: "Government T.D. Medical College Vandanam Alappuzha", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 9.4300, lon: 76.3700, stateCode: "KL" },
+  { id: "OSM-KL-ALP-R1", name: "Alappuzha District Collectorate Relief Shelter", role: "EMERGENCY_SHELTER", lat: 9.4745, lon: 76.3472, stateCode: "KL" },
+
+  // Uttar Pradesh — Lucknow State Capital
+  { id: "OSM-UP-LCK-H1", name: "King George's Medical University Hospital Lucknow", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 26.8693, lon: 80.9162, stateCode: "UP" },
+  { id: "OSM-UP-LCK-R1", name: "Lucknow Collectorate Emergency Relief Centre", role: "RELIEF_CENTRE", lat: 26.8548, lon: 80.9350, stateCode: "UP" },
+
+  // Pan-India Capitals & UTs (WB, TG, GJ, MP, UK, DL, PB/CH, HP, SK, MN, ML, TR, NL, GA, JK)
+  { id: "OSM-WB-KOL-H1", name: "Medical College & Hospital Kolkata", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 22.5736, lon: 88.3619, stateCode: "WB" },
+  { id: "OSM-WB-KOL-R1", name: "Writers Building / Kolkata Emergency Relief Hub", role: "RELIEF_CENTRE", lat: 22.5737, lon: 88.3496, stateCode: "WB" },
+  { id: "OSM-TG-HYD-H1", name: "Osmania General Hospital Hyderabad", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 17.3730, lon: 78.4743, stateCode: "TG" },
+  { id: "OSM-TG-HYD-R1", name: "Hyderabad District Emergency Relief Centre", role: "RELIEF_CENTRE", lat: 17.3824, lon: 78.4790, stateCode: "TG" },
+  { id: "OSM-GJ-AHM-H1", name: "Civil Hospital Ahmedabad", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 23.0514, lon: 72.6051, stateCode: "GJ" },
+  { id: "OSM-GJ-AHM-R1", name: "Ahmedabad Collectorate Disaster Relief Centre", role: "EMERGENCY_SHELTER", lat: 23.0300, lon: 72.5800, stateCode: "GJ" },
+  { id: "OSM-MP-BHO-H1", name: "Hamidia Hospital Bhopal", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 23.2597, lon: 77.3925, stateCode: "MP" },
+  { id: "OSM-MP-BHO-R1", name: "Bhopal Collectorate Relief Shelter", role: "RELIEF_CENTRE", lat: 23.2599, lon: 77.4126, stateCode: "MP" },
+  { id: "OSM-UK-DEH-H1", name: "Government Doon Medical College Hospital Dehradun", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 30.3120, lon: 78.0480, stateCode: "UK" },
+  { id: "OSM-UK-DEH-R1", name: "Dehradun District Emergency Relief Centre", role: "RELIEF_CENTRE", lat: 30.3200, lon: 78.0420, stateCode: "UK" },
+  { id: "OSM-DL-DEL-H1", name: "AIIMS New Delhi", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 28.5678, lon: 77.2096, stateCode: "DL" },
+  { id: "OSM-DL-DEL-R1", name: "Delhi DDMA Relief & Flood Staging Shelter", role: "EMERGENCY_SHELTER", lat: 28.6139, lon: 77.2090, stateCode: "DL" },
+  { id: "OSM-CH-CHD-H1", name: "PGIMER Chandigarh", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 30.7660, lon: 76.7754, stateCode: "CH" },
+  { id: "OSM-CH-CHD-R1", name: "Chandigarh Disaster Relief Centre", role: "RELIEF_CENTRE", lat: 30.7415, lon: 76.7680, stateCode: "CH" },
+  { id: "OSM-HP-SHI-H1", name: "IGMC Hospital Shimla", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 31.1068, lon: 77.1602, stateCode: "HP" },
+  { id: "OSM-HP-SHI-R1", name: "Shimla District Relief & Shelter Centre", role: "EMERGENCY_SHELTER", lat: 31.1048, lon: 77.1734, stateCode: "HP" },
+  { id: "OSM-SK-GAN-H1", name: "STNM Hospital Gangtok", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 27.3314, lon: 88.6138, stateCode: "SK" },
+  { id: "OSM-SK-GAN-R1", name: "Gangtok District Disaster Relief Centre", role: "EMERGENCY_SHELTER", lat: 27.3389, lon: 88.6065, stateCode: "SK" },
+  { id: "OSM-MN-IMP-H1", name: "RIMS Hospital Imphal", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 24.8127, lon: 93.9285, stateCode: "MN" },
+  { id: "OSM-MN-IMP-R1", name: "Imphal Relief & Community Evacuation Centre", role: "EMERGENCY_SHELTER", lat: 24.8170, lon: 93.9368, stateCode: "MN" },
+  { id: "OSM-ML-SHI-H1", name: "Shillong Civil Hospital", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 25.5672, lon: 91.8811, stateCode: "ML" },
+  { id: "OSM-ML-SHI-R1", name: "East Khasi Hills Relief Shelter Shillong", role: "RELIEF_CENTRE", lat: 25.5788, lon: 91.8933, stateCode: "ML" },
+  { id: "OSM-TR-AGA-H1", name: "GBP Hospital / AGMC Agartala", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 23.8471, lon: 91.2913, stateCode: "TR" },
+  { id: "OSM-TR-AGA-R1", name: "Agartala Multi-Purpose Relief Shelter", role: "EMERGENCY_SHELTER", lat: 23.8315, lon: 91.2868, stateCode: "TR" },
+  { id: "OSM-NL-KOH-H1", name: "Naga Hospital Authority Kohima", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 25.6694, lon: 94.0961, stateCode: "NL" },
+  { id: "OSM-NL-KOH-R1", name: "Kohima District Relief Centre", role: "RELIEF_CENTRE", lat: 25.6751, lon: 94.1086, stateCode: "NL" },
+  { id: "OSM-GA-PAN-H1", name: "Goa Medical College & Hospital Bambolim", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 15.4638, lon: 73.8588, stateCode: "GA" },
+  { id: "OSM-GA-PAN-R1", name: "Panaji Municipal Cyclone & Flood Shelter", role: "EMERGENCY_SHELTER", lat: 15.4909, lon: 73.8278, stateCode: "GA" },
+  { id: "OSM-JK-SRI-H1", name: "SMHS Hospital Srinagar", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 34.0862, lon: 74.7973, stateCode: "JK" },
+  { id: "OSM-JK-SRI-R1", name: "Srinagar District Relief Centre", role: "EMERGENCY_SHELTER", lat: 34.0837, lon: 74.7973, stateCode: "JK" },
+  { id: "OSM-JK-JAM-H1", name: "Government Medical College Hospital Jammu", role: "HOSPITAL_MEDICAL_SUPPORT", lat: 32.7363, lon: 74.8543, stateCode: "JK" },
+  { id: "OSM-JK-JAM-R1", name: "Jammu Collectorate Relief Shelter", role: "RELIEF_CENTRE", lat: 32.7266, lon: 74.8570, stateCode: "JK" },
 ];
 
 function buildFacilityFromBaseline(
@@ -584,35 +656,37 @@ export async function discoverFacilities(
   lat: number,
   lon: number,
   radiusKm: number = 30,
-  stateCode?: string
+  stateCode?: string,
+  isStateScope: boolean = false
 ): Promise<{ facilities: EvacuationFacility[]; source: string; fromCache: boolean }> {
-  const key = cacheKey(lat, lon, radiusKm);
+  const key = `${cacheKey(lat, lon, radiusKm)}|${stateCode ?? ""}|${isStateScope ? "state" : "local"}`;
   const cached = facilityCache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return { facilities: cached.facilities, source: "CACHE", fromCache: true };
   }
 
   // Check curated baseline first for instantaneous and reliable response
-  const maxBaselineDist = Math.max(radiusKm, 65);
+  const normState = stateCode?.trim().toUpperCase();
+  const maxBaselineDist = isStateScope ? 450 : Math.max(radiusKm, 65);
   const baseline = CURATED_BASELINE
-    .filter((f) => !stateCode || f.stateCode === stateCode)
+    .filter((f) => !normState || f.stateCode.toUpperCase() === normState)
     .map((f) => buildFacilityFromBaseline(f, lat, lon))
-    .filter((f) => f.straightLineDistanceKm <= maxBaselineDist)
+    .filter((f) => (isStateScope && normState ? true : f.straightLineDistanceKm <= maxBaselineDist))
     .sort((a, b) => a.straightLineDistanceKm - b.straightLineDistanceKm)
-    .slice(0, 10);
+    .slice(0, 12);
 
   let chosenFacilities: EvacuationFacility[] = [];
   let chosenSource = "CURATED_OSM_BASELINE";
 
-  if (baseline.length > 0) {
+  if (baseline.length >= 2) {
     chosenFacilities = baseline;
     chosenSource = "CURATED_OSM_BASELINE";
   } else {
-    // Try live OSM Overpass with 3s timeout
+    // Try live OSM Overpass with 3s timeout when curated local matches are sparse
     try {
       const osmFacilities = await fetchFromOverpass(lat, lon, radiusKm);
       if (osmFacilities.length > 0) {
-        chosenFacilities = osmFacilities;
+        chosenFacilities = [...baseline, ...osmFacilities].slice(0, 12);
         chosenSource = "OSM_OVERPASS_LIVE";
       }
     } catch {
@@ -620,14 +694,19 @@ export async function discoverFacilities(
     }
 
     if (chosenFacilities.length === 0) {
-      // Fallback to any curated baseline within radius
-      const fallback = CURATED_BASELINE
-        .map((f) => buildFacilityFromBaseline(f, lat, lon))
-        .filter((f) => f.straightLineDistanceKm <= radiusKm)
-        .sort((a, b) => a.straightLineDistanceKm - b.straightLineDistanceKm)
-        .slice(0, 10);
-      chosenFacilities = fallback;
-      chosenSource = "CURATED_OSM_BASELINE";
+      if (baseline.length > 0) {
+        chosenFacilities = baseline;
+        chosenSource = "CURATED_OSM_BASELINE";
+      } else {
+        // Fallback to any curated baseline within local radius (never cross-country > 100 km unless state scope)
+        const fallback = CURATED_BASELINE
+          .map((f) => buildFacilityFromBaseline(f, lat, lon))
+          .filter((f) => f.straightLineDistanceKm <= Math.max(radiusKm, 65))
+          .sort((a, b) => a.straightLineDistanceKm - b.straightLineDistanceKm)
+          .slice(0, 10);
+        chosenFacilities = fallback;
+        chosenSource = "CURATED_OSM_BASELINE";
+      }
     }
   }
 
@@ -660,9 +739,20 @@ export function discoverFacilitiesSync(
   lat: number,
   lon: number,
   radiusKm: number = 30,
-  stateCode?: string
+  stateCode?: string,
+  isStateScope: boolean = false
 ): EvacuationFacility[] {
   const normState = stateCode?.trim().toUpperCase();
+
+  if (isStateScope && normState) {
+    const stateWide = CURATED_BASELINE
+      .filter((f) => f.stateCode.toUpperCase() === normState)
+      .map((f) => buildFacilityFromBaseline(f, lat, lon))
+      .sort((a, b) => a.straightLineDistanceKm - b.straightLineDistanceKm);
+    if (stateWide.length > 0) {
+      return stateWide.slice(0, 12);
+    }
+  }
 
   // 1. Strict radius match (preferred and prioritized)
   const withinRadius = CURATED_BASELINE

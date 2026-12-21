@@ -103,8 +103,8 @@ export default function Home() {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(() => secondaryNavigation.some(item => item.id === new URLSearchParams(window.location.search).get("workspace")));
-  const [isLocationDetailsOpen, setIsLocationDetailsOpen] = useState(false);
-  const [isContextOpen, setIsContextOpen] = useState(false);
+  const [isLocationDetailsOpen, setIsLocationDetailsOpen] = useState(true);
+  const [isContextOpen, setIsContextOpen] = useState(true);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [showScenarioPanel, setShowScenarioPanel] = useState(true);
@@ -147,16 +147,8 @@ export default function Home() {
     if (indiaContextRequest.data && (indiaContextRequest.data.location.id === indiaLocation.id || indiaContextRequest.data.location.name.toLowerCase() === indiaLocation.name.toLowerCase())) {
       return indiaContextRequest.data;
     }
-    if (indiaContextRequest.isError || (!indiaContextRequest.data && indiaLocation.id === "india-assam")) {
-      return {
-        location: indiaLocation,
-        environment: { temperatureC: null, precipitationMm: null, usAqi: null, pm25: null, observedAt: null, forecast: [], source: indiaContextRequest.isError ? "Selected-location context could not be refreshed. Existing Assam map location remains available." : "Live Assam weather context is still being retrieved; no current value is substituted.", status: indiaContextRequest.isError ? "LOCATION CONTEXT UNAVAILABLE" : "ASSAM LIVE CONTEXT LOADING" },
-        infrastructure: { items: [], source: indiaContextRequest.isError ? "Nearby facility context is unavailable while the selected-location request is retried." : "Nearby Assam facilities are being retrieved from the live source.", status: "UNAVAILABLE" as const, observedAt: null },
-        screening: { riskScore: null, riskLevel: "Unavailable" as const, priority: "Unavailable" as const, hazardContext: "Selected-location context is not yet available. No official warning is implied.", populationContext: "Population context is not yet available from the selected-location provider.", status: indiaContextRequest.isError ? "LOCATION CONTEXT UNAVAILABLE" : "ASSAM LIVE CONTEXT LOADING" },
-      };
-    }
     return undefined;
-  }, [indiaContextRequest.data, indiaContextRequest.isError, indiaLocation]);
+  }, [indiaContextRequest.data, indiaLocation]);
   const indiaContextQuery = { ...indiaContextRequest, data: mapLocationContext };
 
   const habitationsQuery = trpc.diva.hazards.habitations.useQuery(
@@ -340,7 +332,7 @@ export default function Home() {
     isPlanningCorridor: true as const,
     sourceNote: `Direct geometric distance: ${(Math.round(straightDistKm * 10) / 10)} km (OSRM road route unavailable — not a road route).`,
   } : undefined;
-  const selectedContextLoading = Boolean(initialIndiaLocation.requested) && (indiaContextRequest.isLoading || (indiaContextRequest.isFetching && indiaContextRequest.data?.location.id !== indiaLocation.id));
+  const selectedContextLoading = indiaContextRequest.isLoading || (indiaContextRequest.isFetching && indiaContextRequest.data?.location.id !== indiaLocation.id);
   const mappedAreas = useMemo(() => filteredQuery.data ? filteredQuery.data.map(item => item.area) : allAreas, [allAreas, filteredQuery.data]);
   const searchResults = useMemo(() => search.trim().length > 1 ? allAreas.filter(area => `${area.name} ${area.district} ${area.id}`.toLowerCase().includes(search.toLowerCase())).slice(0, 6) : [], [allAreas, search]);
   const headerSearchRef = useRef<HTMLDivElement>(null);
@@ -728,7 +720,15 @@ export default function Home() {
               )}
             </div>
           )}
-          {indiaLocation.id === "india-assam" && <><AssamStateProfile /><AssamDisasterHistory />{indiaContextQuery.data && <SelectedLocationForecastDetails context={indiaContextQuery.data} />}</>}
+          {indiaLocation.id === "india-assam" && <><AssamStateProfile /><AssamDisasterHistory /></>}
+          {indiaContextRequest.isError && !mapLocationContext && (
+            <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f5c2c7] bg-[#fff5f5] p-4 text-xs text-[#842029]">
+              <span>Selected-location context could not be refreshed right now.</span>
+              <Button type="button" size="sm" variant="outline" onClick={() => indiaContextRequest.refetch()} className="h-8 border-[#f5c2c7] bg-white text-xs font-semibold text-[#842029]">
+                Retry location sync
+              </Button>
+            </div>
+          )}
           <section className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">{canonicalDecision ? (
             <>
               <MetricCard
@@ -754,8 +754,20 @@ export default function Home() {
               />
               <MetricCard
                 label="Carrying capacity"
-                value={canonicalDecision.capacityAssessment.capacityVerified ? `${canonicalDecision.capacityAssessment.availableCapacity?.toLocaleString("en-IN")} beds` : "Capacity: Unavailable"}
-                detail={`${canonicalDecision.capacityAssessment.eligibleRelocationShelters} eligible shelters (${canonicalDecision.capacityAssessment.hospitalsExcludedFromShelters} hospitals excluded)`}
+                value={
+                  canonicalDecision.capacityAssessment.capacityVerified
+                    ? `${canonicalDecision.capacityAssessment.availableCapacity?.toLocaleString("en-IN")} beds`
+                    : canonicalState.isGreenBaseline
+                    ? "0 Req. (GREEN)"
+                    : `${canonicalDecision.capacityAssessment.eligibleRelocationShelters} Shelters`
+                }
+                detail={
+                  canonicalDecision.capacityAssessment.capacityVerified
+                    ? `${canonicalDecision.capacityAssessment.eligibleRelocationShelters} eligible shelters (${canonicalDecision.capacityAssessment.hospitalsExcludedFromShelters} hospitals excluded)`
+                    : canonicalState.isGreenBaseline
+                    ? `${canonicalDecision.capacityAssessment.eligibleRelocationShelters} standby shelters (${canonicalDecision.capacityAssessment.hospitalsExcludedFromShelters} medical)`
+                    : `${canonicalDecision.capacityAssessment.hospitalsExcludedFromShelters} hospitals excluded · ${canonicalDecision.capacityAssessment.requiredCapacity != null ? `Req: ${canonicalDecision.capacityAssessment.requiredCapacity.toLocaleString("en-IN")} · ` : ""}Bed audit pending`
+                }
                 icon={Building2}
               />
             </>

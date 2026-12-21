@@ -63,6 +63,7 @@ export function evaluateExposure(
   }
 
   const isLocalityQuery = location.category === "Locality" || location.category === "Place";
+  const isStateQuery = location.category === "State";
   const neutralOrigin: ResQExposureAssessment["selectedOriginHabitation"] = {
     name: `${location.name} (Screening Origin)`,
     latitude: location.latitude,
@@ -107,17 +108,19 @@ export function evaluateExposure(
   const habitations = findExposedHabitations(
     location.latitude,
     location.longitude,
-    radiusKm,
+    isStateQuery ? 500 : radiusKm,
     stateCode ?? undefined,
-    districtName ?? undefined,
+    isStateQuery ? undefined : (districtName ?? undefined),
     effectiveHabitationClassification,
     normalizedPrimaryHazard
   );
 
-  const normDist = districtName?.trim().toLowerCase();
+  const normDist = isStateQuery ? undefined : districtName?.trim().toLowerCase();
   const normLocName = location.name.trim().toLowerCase();
   const sameDistrictHabitations = normDist
     ? habitations.filter(h => h.district.toLowerCase() === normDist)
+    : isStateQuery && stateCode
+    ? habitations.filter(h => h.stateCode.toUpperCase() === stateCode.toUpperCase())
     : habitations;
 
   // Localities must only match settlements physically co-located at the selected locality (<= 5 km or exact id/name),
@@ -129,7 +132,7 @@ export function evaluateExposure(
           h.name.trim().toLowerCase() === normLocName ||
           h.distanceToHazardKm <= LOCALITY_MATCH_RADIUS_KM
       )
-    : normDist
+    : normDist || isStateQuery
     ? sameDistrictHabitations
     : habitations;
 

@@ -13,14 +13,19 @@ import type { EvacuationFacility, CapacityStatus } from "../../../shared/hazards
 
 export function evaluateCapacity(
   facilities: EvacuationFacility[],
-  exposedPopulation: number | null
+  exposedPopulation: number | null,
+  isGreenBaseline: boolean = false
 ): ResQCapacityAssessment {
   const facList = facilities || [];
   const totalNearbyFacilities = facList.length;
 
-  // Separate general relocation shelters from hospitals
+  // Separate general relocation shelters (relief shelters, schools, community halls) from hospitals
   const eligibleRelocationShelters = facList.filter(
-    f => f.facilityRole === "EMERGENCY_SHELTER" || f.facilityRole === "RELIEF_CENTRE"
+    f =>
+      f.facilityRole === "EMERGENCY_SHELTER" ||
+      f.facilityRole === "RELIEF_CENTRE" ||
+      f.facilityRole === "SCHOOL_EVACUATION_SUPPORT" ||
+      f.facilityRole === "COMMUNITY_FACILITY"
   ).length;
 
   const hospitalsExcludedFromShelters = facList.filter(
@@ -44,12 +49,16 @@ export function evaluateCapacity(
     ? facilitiesWithKnownCap.reduce((sum, f) => sum + (f.capacity || 0), 0)
     : null;
 
-  const requiredCapacity = exposedPopulation !== null
+  const requiredCapacity = isGreenBaseline
+    ? 0
+    : exposedPopulation !== null
     ? Math.round(exposedPopulation * 1.0)
     : null;
 
   let capacityDeficit: number | null = null;
-  if (requiredCapacity !== null && availableCapacity !== null) {
+  if (isGreenBaseline) {
+    capacityDeficit = 0;
+  } else if (requiredCapacity !== null && availableCapacity !== null) {
     capacityDeficit = Math.max(0, requiredCapacity - availableCapacity);
   }
 
@@ -57,9 +66,11 @@ export function evaluateCapacity(
     ? "Verified district emergency shelter registry & surveyed facility audits"
     : "OpenStreetMap facility nodes (building locations mapped; physical bed capacities unverified)";
 
-  const notes = capacityVerified
+  const notes = isGreenBaseline
+    ? `GREEN baseline monitoring: 0 evacuation beds required (${eligibleRelocationShelters} standby shelters, ${hospitalsExcludedFromShelters} medical facilities mapped).`
+    : capacityVerified
     ? `${availableCapacity?.toLocaleString("en-IN")} verified beds across ${facilitiesWithKnownCap.length} facility/facilities.`
-    : `Identified ${totalNearbyFacilities} emergency support facilities (${eligibleRelocationShelters} eligible shelters, ${hospitalsExcludedFromShelters} hospitals). Physical capacity is unverified from OpenStreetMap geometry; capacity is recorded as null.`;
+    : `Identified ${totalNearbyFacilities} emergency support facilities (${eligibleRelocationShelters} eligible shelters, ${hospitalsExcludedFromShelters} hospitals).${requiredCapacity !== null ? ` Required spaces: ${requiredCapacity.toLocaleString("en-IN")}.` : ""} Physical bed capacity is unverified from OpenStreetMap geometry; available beds remain strictly null pending DDMA audit.`;
 
   return {
     capacityStatus,

@@ -159,10 +159,20 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
               <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#1b768a]">
                 Live Weather & Predictive Problem Center
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
-                Live Feed Active
-              </span>
+              {environment.status.includes("LIVE") && environment.temperatureC !== null ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
+                  Live Feed Active
+                </span>
+              ) : environment.temperatureC !== null ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700 ring-1 ring-amber-200">
+                  Seasonal Climate Baseline
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-700 ring-1 ring-slate-200">
+                  Telemetry Unavailable
+                </span>
+              )}
             </div>
             <h2 className="mt-0.5 text-lg font-extrabold tracking-tight text-[#163c58]">
               {buildLocationLabel(location)}

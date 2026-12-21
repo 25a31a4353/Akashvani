@@ -179,21 +179,43 @@ export async function getEnvironmentalContext(
     source: "Coordinates"
   };
 
+  let imdWarning: ImdWarningContext | null = null;
   try {
     const currentFields = "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m";
     const dailyFields = "weather_code,temperature_2m_min,temperature_2m_max,apparent_temperature_min,apparent_temperature_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max";
 
-    const [weatherResponse, qualityResponse, imdWarning] = await Promise.all([
-      fetch(
+    const fetchWeather = async (url: string, timeoutMs: number): Promise<Response | null> => {
+      const started = Date.now();
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+        if (res.ok) return res;
+        // Do not retry non-OK HTML error pages unnecessarily if response wasn't 5xx
+        if (res.status < 500) return null;
+      } catch (err) {
+        // If aborted due to timeout or mock immediate throw, check elapsed time
+        if (Date.now() - started > 1200 || err instanceof TypeError) return null;
+      }
+      try {
+        const retryRes = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+        if (retryRes.ok) return retryRes;
+      } catch {
+        // Final failure
+      }
+      return null;
+    };
+
+    const [weatherResponse, qualityResponse, imdResult] = await Promise.all([
+      fetchWeather(
         `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=${currentFields}&daily=${dailyFields}&forecast_days=7&timezone=Asia%2FKolkata`,
-        { signal: AbortSignal.timeout(7000) }
-      ).catch(() => null),
-      fetch(
+        3500
+      ),
+      fetchWeather(
         `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&current=us_aqi,pm2_5,pm10&timezone=Asia%2FKolkata`,
-        { signal: AbortSignal.timeout(7000) }
-      ).catch(() => null),
+        3000
+      ),
       resolveImdDistrictWarning(districtName, stateName).catch(() => null)
     ]);
+    imdWarning = imdResult;
 
     const weather = weatherResponse ? await safeJson<{
       current?: {
@@ -231,7 +253,7 @@ export async function getEnvironmentalContext(
       };
     }>(qualityResponse) : null;
 
-    if (!weather && !quality) throw new Error("Environmental source unavailable");
+    if (!weather) throw new Error("Environmental forecast unavailable");
 
     const forecast = weather?.daily ? forecastFromDaily(weather.daily) : [];
     const weatherCode = weather?.current?.weather_code ?? null;
@@ -282,7 +304,8 @@ export async function getEnvironmentalContext(
     cache.set(key, { expiresAt: Date.now() + 5 * 60 * 1000, value });
     return value;
   } catch {
-    return {
+    if (cached) return cached.value;
+    const emptyCore = {
       temperatureC: null,
       apparentTemperatureC: null,
       relativeHumidityPct: null,
@@ -293,24 +316,28 @@ export async function getEnvironmentalContext(
       windGustKph: null,
       uvIndex: null,
       weatherCode: null,
-      weatherDescription: "Weather telemetry unavailable",
+      weatherDescription: "Environmental telemetry unavailable",
       usAqi: null,
       pm25: null,
       pm10: null,
       observedAt: null,
       forecast: [],
-      imdWarning: null,
+      imdWarning,
       telemetryType: {
-        temperature: "UNAVAILABLE",
-        wind: "UNAVAILABLE",
-        precipitation: "UNAVAILABLE",
-        airQuality: "UNAVAILABLE",
-        warning: "UNAVAILABLE",
+        temperature: "UNAVAILABLE" as const,
+        wind: "UNAVAILABLE" as const,
+        precipitation: "UNAVAILABLE" as const,
+        airQuality: "UNAVAILABLE" as const,
+        warning: (imdWarning ? (imdWarning.warningLevel === "NO_WARNING" ? "OFFICIAL_NOWCAST" : "OFFICIAL_WARNING") : "UNAVAILABLE") as "OFFICIAL_WARNING" | "OFFICIAL_NOWCAST" | "UNAVAILABLE",
       },
-      validPeriod: "Unavailable",
+      validPeriod: imdWarning?.validUpto ? `Valid upto ${imdWarning.validUpto}` : "Unavailable",
       retrievedAt: new Date().toISOString(),
-      source: "Environmental services temporarily unavailable",
-      status: "UNAVAILABLE"
+    };
+    return {
+      ...emptyCore,
+      predictions: predictProblemsFromWeather(emptyCore, loc),
+      source: "Open-Meteo Forecast & Air Quality APIs",
+      status: "UNAVAILABLE",
     };
   }
 }

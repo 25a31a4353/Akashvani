@@ -171,6 +171,64 @@ const RIVER_BASINS: RiverBasinDefinition[] = [
     ],
     bounds: [21.5, 84.5, 24.5, 88.0],
   },
+  {
+    name: "Teesta & Lower Ganga–Hooghly Delta",
+    states: ["WB", "SK"],
+    majorRivers: [
+      { name: "Hooghly (Bhagirathi)", lat: 22.57, lon: 88.34 },
+      { name: "Teesta", lat: 26.85, lon: 88.48 },
+      { name: "Damodar", lat: 23.25, lon: 87.85 },
+      { name: "Rupnarayan", lat: 22.38, lon: 87.92 },
+    ],
+    bounds: [21.5, 85.8, 28.2, 89.9],
+  },
+  {
+    name: "Narmada & Tapi Basins",
+    states: ["MP", "GJ", "MH"],
+    majorRivers: [
+      { name: "Narmada", lat: 22.72, lon: 77.72 },
+      { name: "Tapi", lat: 21.17, lon: 72.83 },
+      { name: "Betwa", lat: 23.52, lon: 77.82 },
+      { name: "Mahi", lat: 22.80, lon: 73.50 },
+    ],
+    bounds: [20.5, 71.0, 25.8, 82.0],
+  },
+  {
+    name: "Indus, Sutlej & Jhelum Basin",
+    states: ["JK", "LA", "PB", "HP", "HR", "CH", "DL"],
+    majorRivers: [
+      { name: "Sutlej", lat: 31.10, lon: 76.50 },
+      { name: "Beas", lat: 31.70, lon: 75.95 },
+      { name: "Ravi", lat: 32.35, lon: 75.60 },
+      { name: "Chenab", lat: 33.05, lon: 75.15 },
+      { name: "Jhelum", lat: 34.08, lon: 74.80 },
+      { name: "Indus", lat: 34.15, lon: 77.58 },
+    ],
+    bounds: [29.5, 72.5, 36.8, 79.8],
+  },
+  {
+    name: "Meghna, Barak & Eastern Hill Basins",
+    states: ["ML", "MN", "NL", "TR", "AR"],
+    majorRivers: [
+      { name: "Barak", lat: 24.82, lon: 92.80 },
+      { name: "Siang / Brahmaputra", lat: 28.06, lon: 95.32 },
+      { name: "Imphal", lat: 24.81, lon: 93.94 },
+      { name: "Gomti (Tripura)", lat: 23.53, lon: 91.48 },
+      { name: "Dhansiri", lat: 25.91, lon: 93.72 },
+    ],
+    bounds: [22.0, 89.8, 29.5, 97.4],
+  },
+  {
+    name: "Coastal Terraces & Island Catchments",
+    states: ["GA", "PY", "AN", "LD", "DN"],
+    majorRivers: [
+      { name: "Mandovi", lat: 15.50, lon: 73.83 },
+      { name: "Zuari", lat: 15.40, lon: 73.92 },
+      { name: "Ponnaiyar / Gingee", lat: 11.93, lon: 79.83 },
+      { name: "Kalpong", lat: 13.20, lon: 92.95 },
+    ],
+    bounds: [6.5, 71.0, 21.0, 94.2],
+  },
 ];
 
 function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -292,11 +350,30 @@ export function resolveHydrology(
   stateCode?: string
 ): HydrologyContext {
   const code = stateCode?.toUpperCase();
-  const matchedBasin = RIVER_BASINS.find(b => {
-    if (code && b.states.includes(code)) return true;
-    const [minLat, minLon, maxLat, maxLon] = b.bounds;
-    return latitude >= minLat && latitude <= maxLat && longitude >= minLon && longitude <= maxLon;
-  });
+  const isInsideIndiaBounds =
+    latitude >= 6 && latitude <= 38 && longitude >= 68 && longitude <= 98;
+
+  // Match by state code first, then bounding box, then nearest India basin ONLY when inside Indian bounds
+  let matchedBasin = isInsideIndiaBounds || Boolean(code && RIVER_BASINS.some(b => b.states.includes(code)))
+    ? RIVER_BASINS.find(b => {
+        if (code && b.states.includes(code)) return true;
+        const [minLat, minLon, maxLat, maxLon] = b.bounds;
+        return latitude >= minLat && latitude <= maxLat && longitude >= minLon && longitude <= maxLon;
+      })
+    : undefined;
+
+  if (!matchedBasin && isInsideIndiaBounds) {
+    let bestBasinDist = Infinity;
+    for (const candidate of RIVER_BASINS) {
+      for (const r of candidate.majorRivers) {
+        const d = calculateDistanceKm(latitude, longitude, r.lat, r.lon);
+        if (d < bestBasinDist) {
+          bestBasinDist = d;
+          matchedBasin = candidate;
+        }
+      }
+    }
+  }
 
   if (!matchedBasin) {
     return {
@@ -307,7 +384,7 @@ export function resolveHydrology(
       watershed: null,
       nearbyWaterBodies: [],
       floodplainIndicator: null,
-      source: "Hydrology mapping: coordinate outside indexed major river basins",
+      source: "Hydrology mapping: coordinate outside Indian hydrological extents",
       timestamp: null,
       status: "UNAVAILABLE",
     };
@@ -322,9 +399,8 @@ export function resolveHydrology(
     }
   }
 
-  // If closest river is within reasonable regional influence (< 120km)
   const nearestRiver = closestRiver?.name ?? null;
-  const riverDistanceKm = closestRiver && closestRiver.distance <= 120 ? closestRiver.distance : null;
+  const riverDistanceKm = closestRiver ? closestRiver.distance : null;
   const isFloodplain = riverDistanceKm !== null ? riverDistanceKm < 15 : null;
 
   return {
@@ -343,6 +419,26 @@ export function resolveHydrology(
     timestamp: new Date().toISOString(),
     status: "REGIONAL_MAPPING",
   };
+}
+
+function inferIndianPhysiography(latitude: number, longitude: number, stateTerrain?: string): string {
+  if (stateTerrain) return stateTerrain;
+  if (latitude >= 29.5 || (latitude >= 27.0 && longitude >= 88.0)) {
+    return "Himalayan & Sub-Himalayan Foothill Belt";
+  }
+  if (latitude >= 24.0 && longitude >= 89.5) {
+    return "Brahmaputra–Barak Valley & Eastern Hill Ranges";
+  }
+  if (latitude >= 23.5 && longitude <= 75.0) {
+    return "Thar Desert & Arid Northwest Plains";
+  }
+  if (latitude >= 23.5 && longitude >= 75.0 && longitude <= 89.5) {
+    return "Indo-Gangetic Alluvial Plains";
+  }
+  if (latitude <= 21.5 && (longitude <= 73.8 || longitude >= 80.0)) {
+    return "Peninsular Coastal Plains & Escarpment Belt";
+  }
+  return "Deccan & Central Peninsular Plateau";
 }
 
 /**
@@ -364,103 +460,107 @@ export async function resolveTerrain(
   }
 
   const config = stateCode ? getStateByCode(stateCode) : undefined;
-  const defaultTerrainClass = config?.terrainProfile ?? "Physiographic classification";
+  const defaultTerrainClass = inferIndianPhysiography(latitude, longitude, config?.terrainProfile);
 
-  try {
-    // 5-point cross sample: center, north, south, east, west (~90m offset = ~0.0008 deg)
-    const delta = 0.0008;
-    const lats = [latitude, latitude + delta, latitude - delta, latitude, latitude];
-    const lons = [longitude, longitude, longitude, longitude + delta, longitude - delta];
-    const latsParam = lats.map(l => l.toFixed(5)).join(",");
-    const lonsParam = lons.map(l => l.toFixed(5)).join(",");
+  // 5-point cross sample: center, north, south, east, west (~90m offset = ~0.0008 deg)
+  const delta = 0.0008;
+  const lats = [latitude, latitude + delta, latitude - delta, latitude, latitude];
+  const lons = [longitude, longitude, longitude, longitude + delta, longitude - delta];
+  const latsParam = lats.map(l => l.toFixed(5)).join(",");
+  const lonsParam = lons.map(l => l.toFixed(5)).join(",");
 
-    const response = await fetch(
-      `https://api.open-meteo.com/v1/elevation?latitude=${latsParam}&longitude=${lonsParam}`,
-      { signal: AbortSignal.timeout(3500) }
-    );
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(
+        `https://api.open-meteo.com/v1/elevation?latitude=${latsParam}&longitude=${lonsParam}`,
+        { signal: AbortSignal.timeout(4500) }
+      );
 
-    if (response.ok) {
-      const data = (await response.json()) as { elevation?: number[] };
-      const elevations = data.elevation;
+      if (response.ok) {
+        const data = (await response.json()) as { elevation?: number[] };
+        const elevations = data.elevation;
 
-      if (Array.isArray(elevations) && elevations.length > 0 && typeof elevations[0] === "number" && Number.isFinite(elevations[0])) {
-        const centerElev = elevations[0];
-        let slopeDegrees: number | null = null;
-        let aspectDegrees: number | null = null;
-        let reliefMeters: number | null = null;
-        let terrainRuggedness: string | undefined = undefined;
-        let slopeRiskContext: string | undefined = undefined;
+        if (Array.isArray(elevations) && elevations.length > 0 && typeof elevations[0] === "number" && Number.isFinite(elevations[0])) {
+          const centerElev = elevations[0];
+          let slopeDegrees: number | null = null;
+          let aspectDegrees: number | null = null;
+          let reliefMeters: number | null = null;
+          let terrainRuggedness: string | undefined = undefined;
+          let slopeRiskContext: string | undefined = undefined;
 
-        // If all 5 points are available, compute real spatial slope using Horn's algorithm
-        if (elevations.length >= 5 && elevations.every(e => typeof e === "number" && Number.isFinite(e))) {
-          const northElev = elevations[1]!;
-          const southElev = elevations[2]!;
-          const eastElev = elevations[3]!;
-          const westElev = elevations[4]!;
+          // If all 5 points are available, compute real spatial slope using Horn's algorithm
+          if (elevations.length >= 5 && elevations.every(e => typeof e === "number" && Number.isFinite(e))) {
+            const northElev = elevations[1]!;
+            const southElev = elevations[2]!;
+            const eastElev = elevations[3]!;
+            const westElev = elevations[4]!;
 
-          const dy = 2 * delta * 111320; // meters in latitude
-          const dx = 2 * delta * 111320 * Math.max(0.1, Math.cos((latitude * Math.PI) / 180)); // meters in longitude
-          const dz_dx = (eastElev - westElev) / dx;
-          const dz_dy = (northElev - southElev) / dy;
+            const dy = 2 * delta * 111320; // meters in latitude
+            const dx = 2 * delta * 111320 * Math.max(0.1, Math.cos((latitude * Math.PI) / 180)); // meters in longitude
+            const dz_dx = (eastElev - westElev) / dx;
+            const dz_dy = (northElev - southElev) / dy;
 
-          const slopeRad = Math.atan(Math.sqrt(dz_dx * dz_dx + dz_dy * dz_dy));
-          slopeDegrees = Number(((slopeRad * 180) / Math.PI).toFixed(1));
+            const slopeRad = Math.atan(Math.sqrt(dz_dx * dz_dx + dz_dy * dz_dy));
+            slopeDegrees = Number(((slopeRad * 180) / Math.PI).toFixed(1));
 
-          const aspectRad = Math.atan2(-dz_dy, dz_dx);
-          aspectDegrees = Number((((aspectRad * 180) / Math.PI + 360) % 360).toFixed(0));
+            const aspectRad = Math.atan2(-dz_dy, dz_dx);
+            aspectDegrees = Number((((aspectRad * 180) / Math.PI + 360) % 360).toFixed(0));
 
-          reliefMeters = Number((Math.max(...elevations) - Math.min(...elevations)).toFixed(1));
-          terrainRuggedness = reliefMeters > 50 ? "High Ruggedness / Steep Relief" : reliefMeters > 15 ? "Moderate Ruggedness" : "Low Relief / Plain";
+            reliefMeters = Number((Math.max(...elevations) - Math.min(...elevations)).toFixed(1));
+            terrainRuggedness = reliefMeters > 50 ? "High Ruggedness / Steep Relief" : reliefMeters > 15 ? "Moderate Ruggedness" : "Low Relief / Plain";
 
-          slopeRiskContext =
-            slopeDegrees > 25
-              ? "Steep Escarpment (>25°) — High Landslide & Debris Flow Kinematics"
-              : slopeDegrees > 15
-              ? "Moderate Sloped Terrain (15°–25°) — Potential Runoff & Slope Movement"
-              : slopeDegrees < 2
-              ? "Flat Low-Gradient Surface (<2°) — Inundation & Waterlogging Prone"
-              : "Gentle Undulation (2°–15°)";
+            slopeRiskContext =
+              slopeDegrees > 25
+                ? "Steep Escarpment (>25°) — High Landslide & Debris Flow Kinematics"
+                : slopeDegrees > 15
+                ? "Moderate Sloped Terrain (15°–25°) — Potential Runoff & Slope Movement"
+                : slopeDegrees < 2
+                ? "Flat Low-Gradient Surface (<2°) — Inundation & Waterlogging Prone"
+                : "Gentle Undulation (2°–15°)";
+          }
+
+          const terrainClass =
+            centerElev > 1200
+              ? "High Mountain / Ridge"
+              : centerElev > 600
+              ? "Rugged Plateau / Escarpment"
+              : centerElev > 200
+              ? "Undulating Uplands"
+              : centerElev > 50
+              ? "Alluvial Plain"
+              : "Coastal Lowlands";
+
+          const isLowLying = centerElev < 25 && (slopeDegrees === null || slopeDegrees < 3);
+
+          const terrain: TerrainContext = {
+            elevationMeters: Math.round(centerElev),
+            slopeDegrees,
+            aspectDegrees,
+            reliefMeters,
+            terrainRuggedness,
+            isLowLying,
+            slopeRiskContext,
+            terrainClass: `${terrainClass} (${defaultTerrainClass})`,
+            source: "Open-Meteo Digital Elevation Model (Copernicus DEM 90m) & Esri World Elevation Terrain service",
+            elevationSource: "Copernicus DEM 90m (ESA TanDEM-X Global DEM)",
+            elevationResolution: "90m spatial raster grid",
+            derivedSlopeSource: slopeDegrees !== null ? "5-point finite-difference spatial elevation gradient" : undefined,
+            derivedSlopeMethod: slopeDegrees !== null ? "Horn's topographic slope algorithm: atan(sqrt((dz/dx)² + (dz/dy)²))" : undefined,
+            timestamp: new Date().toISOString(),
+            confidence: "HIGH",
+            status: "AVAILABLE",
+          };
+
+          terrainCache.set(key, { expiresAt: Date.now() + 24 * 60 * 60 * 1000, terrain });
+          return terrain;
         }
-
-        const terrainClass =
-          centerElev > 1200
-            ? "High Mountain / Ridge"
-            : centerElev > 600
-            ? "Rugged Plateau / Escarpment"
-            : centerElev > 200
-            ? "Undulating Uplands"
-            : centerElev > 50
-            ? "Alluvial Plain"
-            : "Coastal Lowlands";
-
-        const isLowLying = centerElev < 25 && (slopeDegrees === null || slopeDegrees < 3);
-
-        const terrain: TerrainContext = {
-          elevationMeters: Math.round(centerElev),
-          slopeDegrees,
-          aspectDegrees,
-          reliefMeters,
-          terrainRuggedness,
-          isLowLying,
-          slopeRiskContext,
-          terrainClass: `${terrainClass} (${defaultTerrainClass})`,
-          source: "Open-Meteo Digital Elevation Model (Copernicus DEM 90m) & Esri World Elevation Terrain service",
-          elevationSource: "Copernicus DEM 90m (ESA TanDEM-X Global DEM)",
-          elevationResolution: "90m spatial raster grid",
-          derivedSlopeSource: slopeDegrees !== null ? "5-point finite-difference spatial elevation gradient" : undefined,
-          derivedSlopeMethod: slopeDegrees !== null ? "Horn's topographic slope algorithm: atan(sqrt((dz/dx)² + (dz/dy)²))" : undefined,
-          timestamp: new Date().toISOString(),
-          confidence: "HIGH",
-          status: "AVAILABLE",
-        };
-
-        terrainCache.set(key, { expiresAt: Date.now() + 24 * 60 * 60 * 1000, terrain });
-        return terrain;
       }
+    } catch {
+      // retry once before falling back
     }
-  } catch {
-    // Fall through to explicit unavailable semantics
   }
+
+  if (cached) return cached.terrain;
 
   // Explicit missing data: elevation and slope are strictly null, never 0
   const fallbackTerrain: TerrainContext = {
@@ -517,7 +617,13 @@ export function categorizeInfrastructure(
     } else if (t.includes("fire") || t.includes("ambulance") || t.includes("police")) {
       feat.category = "emergency";
       result.emergencyFacilities.push(feat);
-    } else if (t.includes("shelter") || t.includes("social_facility")) {
+    } else if (
+      t.includes("shelter") ||
+      t.includes("social_facility") ||
+      t.includes("relief_centre") ||
+      t.includes("school_evacuation_support") ||
+      t.includes("community_facility")
+    ) {
       feat.category = "shelter";
       result.shelters.push(feat);
     } else if (t.includes("water") || t.includes("drinking_water")) {

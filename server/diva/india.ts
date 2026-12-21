@@ -199,80 +199,158 @@ async function enrichBoundary(location: IndiaLocation) {
   "chhattisgarh": 25545198,
   "uttar pradesh": 199812341,
   "mizoram": 1097206,
+  "west bengal": 91347736,
+  "madhya pradesh": 72597565,
+  "gujarat": 60383628,
+  "telangana": 35003674,
+  "punjab": 27704236,
+  "haryana": 25353081,
+  "delhi": 16753235,
+  "nct of delhi": 16753235,
+  "jammu and kashmir": 12548926,
+  "jammu & kashmir": 12548926,
+  "himachal pradesh": 6856509,
+  "tripura": 3671032,
+  "meghalaya": 2964007,
+  "manipur": 2721756,
+  "nagaland": 1980602,
+  "goa": 1457723,
+  "arunachal pradesh": 1382611,
+  "puducherry": 1247953,
+  "chandigarh": 1055450,
+  "sikkim": 607688,
+  "andaman and nicobar islands": 380581,
+  "andaman & nicobar islands": 380581,
+  "dadra and nagar haveli": 343709,
+  "daman and diu": 243247,
+  "lakshadweep": 64473,
 };
+
+const ALL_INDIA_STATE_CODES: Record<string, string> = {
+  "assam": "AS",
+  "andhra pradesh": "AP",
+  "maharashtra": "MH",
+  "karnataka": "KA",
+  "bihar": "BR",
+  "jharkhand": "JH",
+  "mizoram": "MZ",
+  "odisha": "OD",
+  "orissa": "OD",
+  "chhattisgarh": "CT",
+  "uttar pradesh": "UP",
+  "rajasthan": "RJ",
+  "tamil nadu": "TN",
+  "kerala": "KL",
+  "uttarakhand": "UK",
+  "west bengal": "WB",
+  "madhya pradesh": "MP",
+  "gujarat": "GJ",
+  "telangana": "TG",
+  "punjab": "PB",
+  "haryana": "HR",
+  "delhi": "DL",
+  "nct of delhi": "DL",
+  "jammu and kashmir": "JK",
+  "jammu & kashmir": "JK",
+  "ladakh": "LA",
+  "himachal pradesh": "HP",
+  "tripura": "TR",
+  "meghalaya": "ML",
+  "manipur": "MN",
+  "nagaland": "NL",
+  "goa": "GA",
+  "arunachal pradesh": "AR",
+  "puducherry": "PY",
+  "chandigarh": "CH",
+  "sikkim": "SK",
+  "andaman and nicobar islands": "AN",
+  "dadra and nagar haveli": "DN",
+  "daman and diu": "DN",
+  "lakshadweep": "LD",
+};
+
+function resolvePanIndiaStateCode(stateName?: string): string | undefined {
+  if (!stateName) return undefined;
+  const trimmed = stateName.trim();
+  const cfg = getStateByName(trimmed) ?? getStateByCode(trimmed);
+  if (cfg) return cfg.code;
+  return ALL_INDIA_STATE_CODES[trimmed.toLowerCase()];
+}
 
 type OverpassElement = { type?: string; id?: number; lat?: number; lon?: number; center?: { lat?: number; lon?: number }; tags?: Record<string, string> };
 
-async function getNearbyInfrastructure(location: IndiaLocation, stateCode?: string): Promise<IndiaLocationContext["infrastructure"]> {
-  const key = `${location.latitude.toFixed(2)}:${location.longitude.toFixed(2)}`;
-  const cached = infrastructureCache.get(key); if (cached && cached.expiresAt > Date.now()) return cached.value;
-  const unavailable: IndiaLocationContext["infrastructure"] = { items: [], source: "Facility discovery unavailable from open mapping sources at this spatial extent.", status: "UNAVAILABLE", observedAt: null };
-  const radius = location.category === "Locality" ? 5_000 : location.category === "City" ? 12_000 : 25_000;
-  let items: Array<{ id: string; name: string; type: string; latitude: number; longitude: number }> = [];
+async function getNearbyInfrastructure(
+  location: IndiaLocation,
+  stateCode?: string,
+  preloadedFacilities?: Awaited<ReturnType<typeof discoverFacilities>>
+): Promise<IndiaLocationContext["infrastructure"]> {
+  const isStateScope = location.category === "State";
+  const key = `${location.latitude.toFixed(2)}:${location.longitude.toFixed(2)}:${stateCode ?? ""}:${isStateScope ? "S" : "L"}`;
+  const cached = infrastructureCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const unavailable: IndiaLocationContext["infrastructure"] = {
+    items: [],
+    source: "Facility discovery unavailable from open mapping sources at this spatial extent.",
+    status: "UNAVAILABLE",
+    observedAt: null,
+  };
+  const radiusKm = isStateScope ? 250 : location.category === "Locality" ? 15 : 35;
 
   try {
-    const query = `[out:json][timeout:6];(nwr(around:${radius},${location.latitude},${location.longitude})["amenity"~"hospital|clinic|shelter|fire_station"];nwr(around:${radius},${location.latitude},${location.longitude})["emergency"~"ambulance_station|fire_station"];);out center 60;`;
-    const response = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", headers: { "Content-Type": "text/plain", ...header }, body: query, signal: AbortSignal.timeout(5_000) });
-    const parsed = await parseProviderJson<{ elements?: unknown }>(response, {});
-    const elements = Array.isArray(parsed.elements) ? parsed.elements as OverpassElement[] : [];
-    items = elements.map((element, index) => {
-      const latitude = element.lat ?? element.center?.lat; const longitude = element.lon ?? element.center?.lon; const tags = element.tags ?? {};
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-      return { id: `osm-${element.type ?? "feature"}-${element.id ?? index}`, name: tags.name ?? tags.amenity ?? tags.emergency ?? "Mapped facility", type: tags.amenity ?? tags.emergency ?? "facility", latitude: Number(latitude), longitude: Number(longitude) };
-    }).filter((item): item is NonNullable<typeof item> => item !== null).slice(0, 40);
-  } catch {
-    // Overpass failed or timed out — proceed to curated baseline
-  }
-
-  if (items.length === 0) {
-    try {
-      const { facilities, source } = await discoverFacilities(location.latitude, location.longitude, Math.max(25, radius / 1000), stateCode);
-      if (facilities.length > 0) {
-        items = facilities.map(f => ({
-          id: f.facilityId,
-          name: f.name,
-          type: f.facilityRole,
-          latitude: f.latitude,
-          longitude: f.longitude,
-        }));
-        const value: IndiaLocationContext["infrastructure"] = {
-          items,
-          source: `Curated facility directory & OpenStreetMap baseline (${source}); ${facilities.length} facilities mapped within ${Math.max(25, radius / 1000)} km. Verified evacuation capacity unverified.`,
-          status: "CURATED BASELINE FACILITY REGISTER",
-          observedAt: new Date().toISOString()
-        };
-        infrastructureCache.set(key, { expiresAt: Date.now() + 10 * 60 * 1000, value });
-        return value;
-      }
-    } catch {
-      // ignore
+    const resolved = preloadedFacilities ?? await discoverFacilities(location.latitude, location.longitude, radiusKm, stateCode, isStateScope);
+    if (resolved.facilities.length > 0) {
+      const items = resolved.facilities.map(f => ({
+        id: f.facilityId,
+        name: f.name,
+        type: f.facilityRole,
+        latitude: f.latitude,
+        longitude: f.longitude,
+      }));
+      const isLiveOsm = resolved.source === "OSM_OVERPASS_LIVE";
+      const value: IndiaLocationContext["infrastructure"] = {
+        items,
+        source: isLiveOsm
+          ? `OpenStreetMap contributors via Overpass API; up to ${radiusKm} km facility discovery. Verified evacuation capacity unverified.`
+          : `Curated facility directory & OpenStreetMap baseline (${resolved.source}); ${resolved.facilities.length} facilities mapped${isStateScope ? ` across ${location.name}` : ` within ${radiusKm} km`}. Verified evacuation capacity unverified.`,
+        status: isLiveOsm ? "LIVE OSM FACILITY SAMPLE" : "CURATED BASELINE FACILITY REGISTER",
+        observedAt: new Date().toISOString(),
+      };
+      infrastructureCache.set(key, { expiresAt: Date.now() + 10 * 60 * 1000, value });
+      return value;
     }
+  } catch {
+    // ignore
   }
 
-  const value: IndiaLocationContext["infrastructure"] = items.length ? { items, source: `OpenStreetMap contributors via Overpass API; up to ${radius / 1000} km coordinate-centred facility sample. Coverage and tags vary by area.`, status: "LIVE OSM FACILITY SAMPLE", observedAt: new Date().toISOString() } : unavailable;
-  infrastructureCache.set(key, { expiresAt: Date.now() + 10 * 60 * 1000, value });
-  return value;
+  return unavailable;
 }
 
 export async function getIndiaLocationContext(location: IndiaLocation): Promise<IndiaLocationContext> {
   const seededLocation = location.id === andhraPradeshDefault.id ? { ...andhraPradeshDefault, ...location } : location;
   const stateName = seededLocation.address.state ?? seededLocation.name;
   const stateConfig = getStateByName(stateName) ?? (seededLocation.address.state ? getStateByCode(seededLocation.address.state) : undefined);
+  const resolvedStateCode = stateConfig?.code ?? resolvePanIndiaStateCode(stateName);
+  const isStateScope = seededLocation.category === "State";
+  const facilitySearchRadiusKm = isStateScope ? 250 : 35;
 
   const unavailableEnvironment = { temperatureC: null, apparentTemperatureC: null, relativeHumidityPct: null, precipitationMm: null, surfacePressureHpa: null, windSpeedKph: null, windDirectionDeg: null, windGustKph: null, uvIndex: null, weatherCode: null, usAqi: null, pm25: null, pm10: null, observedAt: null, forecast: [], imdWarning: null, telemetryType: { temperature: "UNAVAILABLE" as const, wind: "UNAVAILABLE" as const, precipitation: "UNAVAILABLE" as const, airQuality: "UNAVAILABLE" as const, warning: "UNAVAILABLE" as const }, validPeriod: "Unavailable", retrievedAt: new Date().toISOString(), source: "Selected-location environmental context could not be refreshed before the response deadline.", status: "UNAVAILABLE" as const };
-  const unavailableInfrastructure: IndiaLocationContext["infrastructure"] = { items: [], source: "Facility discovery unavailable from open mapping sources at this spatial extent.", status: "UNAVAILABLE", observedAt: null };
 
-  const [selectedWithBoundary, environment, infrastructure, terrain] = await Promise.all([
-    resolveWithin(enrichBoundary(seededLocation), 4_000, seededLocation),
-    resolveWithin(getEnvironmentalContext(seededLocation.latitude, seededLocation.longitude, seededLocation), 8_000, unavailableEnvironment),
-    resolveWithin(getNearbyInfrastructure(seededLocation, stateConfig?.code), 7_000, unavailableInfrastructure),
+  const [selectedWithBoundary, environment, facilityLookup, terrain] = await Promise.all([
+    resolveWithin(enrichBoundary(seededLocation), 4_500, seededLocation),
+    resolveWithin(getEnvironmentalContext(seededLocation.latitude, seededLocation.longitude, seededLocation), 11_500, unavailableEnvironment),
     resolveWithin(
-      resolveTerrain(seededLocation.latitude, seededLocation.longitude, stateConfig?.code),
-      4_000,
+      discoverFacilities(seededLocation.latitude, seededLocation.longitude, facilitySearchRadiusKm, resolvedStateCode, isStateScope),
+      8_500,
+      { facilities: [], source: "UNAVAILABLE", fromCache: false }
+    ),
+    resolveWithin(
+      resolveTerrain(seededLocation.latitude, seededLocation.longitude, resolvedStateCode),
+      7_500,
       {
         elevationMeters: null,
         slopeDegrees: null,
-        terrainClass: stateConfig?.terrainProfile ?? "Physiographic classification",
+        terrainClass: stateConfig?.terrainProfile ?? "Regional physiographic classification",
         source: "Open-Meteo DEM timed out; fallback physiographic context",
         timestamp: null,
         confidence: "UNAVAILABLE" as const,
@@ -280,6 +358,8 @@ export async function getIndiaLocationContext(location: IndiaLocation): Promise<
       }
     ),
   ]);
+
+  const infrastructure = await getNearbyInfrastructure(seededLocation, resolvedStateCode, facilityLookup);
 
   // If boundary is still null but we have a stateConfig and category is State, try authoritative state boundary
   let finalLocation = selectedWithBoundary;
@@ -295,16 +375,21 @@ export async function getIndiaLocationContext(location: IndiaLocation): Promise<
   }
 
   // Authoritative Census 2011 population resolution
-  const districtName = seededLocation.address.district ?? (finalLocation.category === "District" ? finalLocation.name : undefined);
-  const distKey = districtName ? districtName.toLowerCase().trim() : finalLocation.name.toLowerCase().trim();
-  const censusDistrictPop = CENSUS_2011_DISTRICT_POPULATION[distKey] ?? null;
+  const rawDist = seededLocation.address.district ?? (finalLocation.category === "District" || finalLocation.category === "City" ? finalLocation.name : undefined);
+  const districtName = rawDist ? rawDist.replace(/\s+district$/i, "").trim() : undefined;
+  const distKey = districtName ? districtName.toLowerCase() : finalLocation.name.replace(/\s+district$/i, "").toLowerCase().trim();
+  const cityKey = finalLocation.name.toLowerCase().trim();
+  const censusDistrictPop = CENSUS_2011_DISTRICT_POPULATION[distKey] ?? CENSUS_2011_DISTRICT_POPULATION[cityKey] ?? null;
   const stateKey = (stateConfig?.name ?? finalLocation.address.state ?? finalLocation.name).toLowerCase().trim();
   const censusStatePop = finalLocation.category === "State" ? (CENSUS_2011_STATE_POPULATION[stateKey] ?? null) : null;
 
-  // Check if matching a verified habitation
-  const habMatch = TARGET_STATE_HABITATIONS.find(h =>
-    Math.abs(h.latitude - finalLocation.latitude) < 0.05 && Math.abs(h.longitude - finalLocation.longitude) < 0.05
-  );
+  // Check if matching a verified habitation (only for Locality / Place queries so District totals aren't overwritten)
+  const isLocalityCategory = finalLocation.category === "Locality" || finalLocation.category === "Place";
+  const habMatch = isLocalityCategory
+    ? TARGET_STATE_HABITATIONS.find(h =>
+        Math.abs(h.latitude - finalLocation.latitude) < 0.05 && Math.abs(h.longitude - finalLocation.longitude) < 0.05
+      )
+    : undefined;
 
   if (habMatch && habMatch.population !== null) {
     finalLocation.population = habMatch.population;
@@ -369,9 +454,9 @@ export async function getIndiaLocationContext(location: IndiaLocation): Promise<
     };
   }
 
-  const hydrology = resolveHydrology(seededLocation.latitude, seededLocation.longitude, stateConfig?.code);
+  const hydrology = resolveHydrology(seededLocation.latitude, seededLocation.longitude, resolvedStateCode);
   const categorizedInfra = categorizeInfrastructure(infrastructure.items);
-  const geology = await resolveGeologyContext(seededLocation.latitude, seededLocation.longitude, stateConfig?.code);
+  const geology = await resolveGeologyContext(seededLocation.latitude, seededLocation.longitude, resolvedStateCode);
 
   let districtInfo: DistrictInfo | undefined = undefined;
   if (districtName && stateConfig) {
@@ -404,8 +489,8 @@ export async function getIndiaLocationContext(location: IndiaLocation): Promise<
     locationName: finalLocation.name,
     latitude: finalLocation.latitude,
     longitude: finalLocation.longitude,
-    stateCode: stateConfig?.code,
-    stateName: stateConfig?.name,
+    stateCode: stateConfig?.code ?? resolvedStateCode,
+    stateName: stateConfig?.name ?? finalLocation.address.state ?? stateName,
     district: districtName,
     slopeDegrees: terrain.slopeDegrees,
     elevationMeters: terrain.elevationMeters,
@@ -502,13 +587,7 @@ export async function getIndiaLocationContext(location: IndiaLocation): Promise<
     categories: coverageCategories,
   };
 
-  // Also resolve curated/Overpass evacuation facilities in parallel so decision pipeline uses live facilities
-  const facilityLookup = await resolveWithin(
-    discoverFacilities(finalLocation.latitude, finalLocation.longitude, 35, stateConfig?.code),
-    4_000,
-    { facilities: [], source: "UNAVAILABLE", fromCache: false }
-  );
-
+  // Decision pipeline consumes the single facility lookup cleanly without a redundant second timeout
   const decision = await computeCanonicalDecision({
     location: finalLocation,
     environment,
@@ -517,6 +596,7 @@ export async function getIndiaLocationContext(location: IndiaLocation): Promise<
     geology,
     hazardProfile,
     evidenceCoverage,
+    radiusKm: facilitySearchRadiusKm,
     facilities: facilityLookup.facilities,
   });
 

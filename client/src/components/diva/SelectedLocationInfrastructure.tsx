@@ -1,9 +1,26 @@
+import React from "react";
 import type { IndiaLocationContext } from "@shared/india";
 import { cn } from "@/lib/utils";
 
 export function SelectedLocationInfrastructure({ context }: { context: IndiaLocationContext }) {
-  const sample = context.infrastructure.items.slice(0, 9);
-  const hasFacilities = context.infrastructure.items.length > 0;
+  const decisionFacilities = (context.decision?.relocationAssessment?.nearestFacilities ?? []).map(f => ({
+    id: f.facilityId,
+    name: f.name,
+    type: f.facilityRole,
+    latitude: f.latitude,
+    longitude: f.longitude,
+  }));
+  const items = context.infrastructure.items.length > 0 ? context.infrastructure.items : decisionFacilities;
+  const sample = items.slice(0, 9);
+  const hasFacilities = items.length > 0;
+  const statusBadge =
+    context.infrastructure.status === "LIVE OSM FACILITY SAMPLE"
+      ? "LIVE OSM FACILITY SAMPLE"
+      : context.infrastructure.status === "CURATED BASELINE FACILITY REGISTER"
+      ? "CURATED FACILITY REGISTER"
+      : hasFacilities
+      ? "CURATED FACILITY REGISTER"
+      : "UNAVAILABLE";
 
   return (
     <section data-testid="selected-location-infrastructure" className="mt-3 rounded-2xl border border-[#cfe3e7] bg-white p-3.5 shadow-[0_10px_24px_rgba(28,55,70,.04)]">
@@ -11,14 +28,14 @@ export function SelectedLocationInfrastructure({ context }: { context: IndiaLoca
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#1d788d]">Nearby Mapped Infrastructure</p>
           <p className="mt-1 text-xs font-bold text-[#294d60]">
-            {hasFacilities ? `${context.infrastructure.items.length} verified facility records returned` : "Facilities: Unavailable"}
+            {hasFacilities ? `${items.length} verified facility records returned` : "Facilities: Unavailable"}
           </p>
         </div>
         <span className={cn(
           "rounded-full px-2 py-1 text-[9px] font-bold",
           hasFacilities ? "bg-[#edf7f8] text-[#1d7084]" : "bg-slate-100 text-slate-700"
         )}>
-          {hasFacilities ? "LIVE OSM FACILITY SAMPLE" : "UNAVAILABLE"}
+          {statusBadge}
         </span>
       </div>
 

@@ -589,14 +589,22 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
             <span className="text-[7.5px] font-bold text-[#7c3aed] bg-purple-50 px-1 rounded">Audited</span>
           </div>
           <p className="mt-0.5 text-sm font-bold text-[#163c58]">
-            {canonical.capacityDeficit !== null && canonical.capacityDeficit !== undefined
+            {canonical.isGreenBaseline
+              ? "0 Required (GREEN)"
+              : canonical.capacityDeficit !== null && canonical.capacityDeficit !== undefined
               ? `${canonical.capacityDeficit.toLocaleString("en-IN")} Deficit`
               : canonical.capacityVerified
               ? "Surplus Capacity"
               : "Audit Pending"}
           </p>
           <p className="text-[8px] text-[#718894] truncate">
-            {canonical.capacityVerified ? "Verified register" : "Strict null (Never 0)"}
+            {canonical.isGreenBaseline
+              ? "Relocation not required"
+              : canonical.capacityVerified
+              ? "Verified register"
+              : canonical.requiredCapacity != null
+              ? `Req: ${canonical.requiredCapacity.toLocaleString("en-IN")} · OSM null`
+              : "Strict null (Never 0)"}
           </p>
         </div>
       </div>
@@ -833,14 +841,22 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
               <div className="rounded-lg bg-white p-2.5 border border-[#e2edf0]">
                 <p className="text-[8px] font-bold uppercase text-[#738a95]">Capacity Balance</p>
                 <p className="mt-0.5 text-base font-bold text-[#4338ca]">
-                  {context.decision?.capacityAssessment.capacityDeficit !== null && context.decision?.capacityAssessment.capacityDeficit !== undefined
+                  {canonical.isGreenBaseline
+                    ? "0 Req. (GREEN)"
+                    : context.decision?.capacityAssessment.capacityDeficit !== null && context.decision?.capacityAssessment.capacityDeficit !== undefined
                     ? `${context.decision.capacityAssessment.capacityDeficit.toLocaleString("en-IN")}`
                     : context.decision?.capacityAssessment.capacityVerified
                     ? "Surplus"
                     : "Audit Pending"}
                 </p>
                 <p className="text-[7.5px] text-[#718894]">
-                  {context.decision?.capacityAssessment.capacityDeficit !== null ? "Calculated deficit" : "Never assumed 0"}
+                  {canonical.isGreenBaseline
+                    ? "Baseline monitoring"
+                    : context.decision?.capacityAssessment.capacityDeficit !== null
+                    ? "Calculated deficit"
+                    : canonical.requiredCapacity != null
+                    ? `Req: ${canonical.requiredCapacity.toLocaleString("en-IN")} spaces`
+                    : "Never assumed 0"}
                 </p>
               </div>
             </div>
@@ -1012,7 +1028,11 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
           onToggle={() => toggleSection("environment")}
           badge={
             <span className="rounded bg-[#e8f6f2] px-1.5 py-0.5 text-[8px] font-bold text-[#1d7d63]">
-              {context.environment.temperatureC !== null ? "LIVE" : "MODELLED"}
+              {context.environment.status.includes("LIVE") && context.environment.temperatureC !== null
+                ? "LIVE"
+                : context.environment.temperatureC !== null
+                ? "BASELINE"
+                : "UNAVAILABLE"}
             </span>
           }
           summary={
@@ -1370,9 +1390,6 @@ export function IndiaContextSidebar({ context, onOpenKeralaAssessment }: { conte
             <p className="pt-1 text-[9px] text-[#819099] border-t border-[#eaf1f3]">
               The screening value is a transparent decision-support signal; it is not an official hazard warning or evacuation order.
             </p>
-            <button type="button" onClick={onOpenKeralaAssessment} disabled aria-disabled="true" className="h-7 w-full cursor-not-allowed rounded-lg border border-[#d9e4e6] bg-[#f4f7f8] text-[10px] font-semibold text-[#8a9aa1]">
-              Retained Kerala assessment actions disabled for this location
-            </button>
           </div>
         </AccordionSection>
       </div>
@@ -1430,11 +1447,17 @@ export function IndiaLocationSummaryStrip({ context }: { context: IndiaLocationC
           value={
             decision?.capacityAssessment.capacityVerified
               ? `${decision.capacityAssessment.availableCapacity?.toLocaleString("en-IN")} beds`
-              : `${decision?.capacityAssessment.eligibleRelocationShelters ?? context.categorizedInfrastructure?.shelters.length ?? context.infrastructure.items.length} Shelters`
+              : canonical.isGreenBaseline
+              ? "0 Req. (GREEN)"
+              : `${canonical.eligibleRelocationShelters} Shelters`
           }
           detail={
             decision?.capacityAssessment.capacityVerified
               ? "Verified shelter capacity"
+              : canonical.isGreenBaseline
+              ? `${canonical.eligibleRelocationShelters} standby shelters mapped`
+              : canonical.requiredCapacity != null
+              ? `Req: ${canonical.requiredCapacity.toLocaleString("en-IN")} · DDMA bed audit pending`
               : decision?.capacityAssessment.capacityStatus
               ? `Status: ${decision.capacityAssessment.capacityStatus.replace(/_/g, " ")}`
               : "Bed capacity unverified (null)"
@@ -1465,7 +1488,7 @@ export function IndiaLocationSummaryStrip({ context }: { context: IndiaLocationC
             <span>Provenance: {context.provenance?.provenanceLabel ?? context.location.source}</span>
             <span>Terrain: {context.terrain?.status === "AVAILABLE" ? "Digital Elevation Model loaded" : "Regional physiographic mapping"}</span>
             <span>Hydrology: {context.hydrology?.status === "REGIONAL_MAPPING" ? `${context.hydrology.basin} indexed` : "Unavailable"}</span>
-            <span>Facilities: {context.infrastructure.status === "LIVE OSM FACILITY SAMPLE" ? `${context.infrastructure.items.length} mapped nearby facilities` : "Unavailable"}</span>
+            <span>Facilities: {context.infrastructure.status !== "UNAVAILABLE" && context.infrastructure.items.length > 0 ? `${context.infrastructure.items.length} mapped nearby facilities (${context.infrastructure.status.toLowerCase()})` : "Unavailable"}</span>
           </div>
         </div>
       </div>

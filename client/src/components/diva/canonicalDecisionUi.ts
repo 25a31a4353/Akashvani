@@ -66,6 +66,7 @@ export interface CanonicalDecisionUiState {
   eligibleRelocationShelters: number;
   hospitalsExcludedFromShelters: number;
   availableCapacity: number | null;
+  requiredCapacity: number | null;
   capacityDeficit: number | null;
   capacityNotes: string;
 
@@ -301,6 +302,7 @@ export function resolveCanonicalDecisionState(
     context?.categorizedInfrastructure?.hospitals.length ??
     0;
   const availableCapacity = capacityAssessment?.availableCapacity ?? null;
+  const requiredCapacity = capacityAssessment?.requiredCapacity ?? null;
   const capacityDeficit = capacityAssessment?.capacityDeficit ?? null;
   const capacityNotes =
     capacityAssessment?.notes ??
@@ -414,6 +416,7 @@ export function resolveCanonicalDecisionState(
     eligibleRelocationShelters,
     hospitalsExcludedFromShelters,
     availableCapacity,
+    requiredCapacity,
     capacityDeficit,
     capacityNotes,
     candidateStatus,

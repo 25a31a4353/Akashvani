@@ -92,24 +92,27 @@ export async function computeCanonicalDecision(
 
   // 5. Discover Facilities & Evaluate Capacity
   const originHab = exposureAssessment.selectedOriginHabitation;
+  const isStateScope = location.category === "State";
   const facilities =
     preloadedFacilities && preloadedFacilities.length > 0
       ? preloadedFacilities
       : discoverFacilitiesSync(
           originHab.latitude,
           originHab.longitude,
-          radiusKm,
-          stateCode
+          isStateScope ? 250 : radiusKm,
+          stateCode,
+          isStateScope
         );
 
+  const isGreenBaseline = hazardAssessment.tier === "GREEN";
   const capacityAssessment = evaluateCapacity(
     facilities,
-    exposureAssessment.exposedPopulationEstimate
+    exposureAssessment.exposedPopulationEstimate,
+    isGreenBaseline
   );
 
   // 6. Safe-Haven Selection & Destination Safety Validation
   // For GREEN baseline locations, relocation is NOT required — 0 unnecessary routes, 0 fake destinations.
-  const isGreenBaseline = hazardAssessment.tier === "GREEN";
   const relocationAssessment = isGreenBaseline
     ? {
         candidateStatus: "NO_CANDIDATE" as const,
