@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import type { EnvironmentalContext, ForecastDayDetailed, IndiaLocationContext, PredictedWeatherProblem } from "@shared/india";
+import { useLanguage } from "@/contexts/LanguageContext";
 import {
   AlertTriangle,
   ArrowDown,
@@ -125,6 +126,8 @@ function getSeverityBadge(severity: PredictedWeatherProblem["severity"]) {
 }
 
 export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationContext }) {
+  const { language, tr, trTier, trCategory } = useLanguage();
+  const locale = language === "hi" ? "hi-IN" : language === "te" ? "te-IN" : "en-IN";
   const { location, environment } = context;
   const [selectedForecastIndex, setSelectedForecastIndex] = useState<number>(0);
 
@@ -134,14 +137,14 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
   const activeDay = environment.forecast[selectedForecastIndex] || environment.forecast[0];
 
   const observedDateStr = environment.observedAt
-    ? new Date(environment.observedAt).toLocaleString("en-IN", {
+    ? new Date(environment.observedAt).toLocaleString(locale, {
         weekday: "short",
         day: "numeric",
         month: "short",
         hour: "2-digit",
         minute: "2-digit",
       })
-    : "Live telemetry connected";
+    : tr("Live telemetry connected");
 
   return (
     <section
@@ -157,31 +160,32 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#1b768a]">
-                Live Weather & Predictive Problem Center
+                {tr("Live Weather & Predictive Problem Center")}
               </span>
               {environment.status.includes("LIVE") && environment.temperatureC !== null ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
-                  Live Feed Active
+                  {tr("Live Feed Active")}
                 </span>
               ) : environment.temperatureC !== null ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700 ring-1 ring-amber-200">
-                  Seasonal Climate Baseline
+                  {tr("Seasonal Climate Baseline")}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-700 ring-1 ring-slate-200">
-                  Telemetry Unavailable
+                  {tr("Telemetry Unavailable")}
                 </span>
               )}
+              <span className="text-[10px] font-medium text-[#75909c]">· {observedDateStr}</span>
             </div>
             <h2 className="mt-0.5 text-lg font-extrabold tracking-tight text-[#163c58]">
               {buildLocationLabel(location)}
               <span className="ml-2 text-xs font-semibold text-[#66828f]">
-                ({location.category} · {location.latitude.toFixed(3)}°N, {location.longitude.toFixed(3)}°E)
+                ({trCategory(location.category)} · {location.latitude.toFixed(3)}°N, {location.longitude.toFixed(3)}°E)
               </span>
             </h2>
             <p className="mt-0.5 text-[11px] text-[#718b96]">
-              Real-time atmospheric telemetry and AI hazard forecast · {environment.status === "LIVE IMD WARNING & MODELLED TELEMETRY" ? "Observed IMD bulletin & NWP telemetry" : "High-Resolution NWP Model (ECMWF/GFS)"}
+              {tr("Real-time atmospheric telemetry and AI hazard forecast")} · {environment.status === "LIVE IMD WARNING & MODELLED TELEMETRY" ? tr("Observed IMD bulletin & NWP telemetry") : tr("High-Resolution NWP Model (ECMWF/GFS)")}
             </p>
           </div>
         </div>
@@ -190,7 +194,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
           {location.population && (
             <div className="flex items-center gap-1.5 rounded-xl border border-[#d2e4e8] bg-white px-3 py-1.5 text-xs font-semibold text-[#305566] shadow-sm">
               <Users className="h-3.5 w-3.5 text-[#1b768a]" />
-              <span>{location.population.toLocaleString("en-IN")} residents</span>
+              <span>{location.population.toLocaleString("en-IN")} {tr("residents")}</span>
             </div>
           )}
           <div className="flex items-center gap-1.5 rounded-xl border border-[#d2e4e8] bg-white px-3 py-1.5 text-xs font-semibold text-[#305566] shadow-sm">
@@ -209,7 +213,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
             <div className="relative overflow-hidden rounded-2xl border border-[#bfdce2] bg-gradient-to-br from-white to-[#f0f8fa] p-5 shadow-sm">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#698894]">Current Temperature</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#698894]">{tr("Current Temperature")}</p>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="text-4xl font-black tracking-tight text-[#13384f]">
                       {environment.temperatureC !== null ? `${environment.temperatureC.toFixed(1)}°` : "—"}
@@ -217,7 +221,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                     {environment.temperatureC !== null && <span className="text-sm font-semibold text-[#5a7683]">C</span>}
                     {environment.apparentTemperatureC != null && (
                       <span className="ml-2 inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2 py-0.5 text-[11px] font-bold text-orange-700 ring-1 ring-orange-200">
-                        Feels like {environment.apparentTemperatureC.toFixed(1)}°C
+                        {tr("Feels like")} {environment.apparentTemperatureC.toFixed(1)}°C
                       </span>
                     )}
                   </div>
@@ -232,7 +236,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                     )}
                   </div>
                   <span className="mt-1.5 text-right text-xs font-bold text-[#234b5e]">
-                    {environment.weatherDescription ?? "Fair Weather"}
+                    {tr(environment.weatherDescription ?? "Fair Weather")}
                   </span>
                 </div>
               </div>
@@ -243,27 +247,27 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                 <div className="rounded-xl border border-[#d6e7eb] bg-white p-2.5 transition hover:border-[#b7dbe2]">
                   <div className="flex items-center gap-1.5 text-[#1b768a]">
                     <Droplets className="h-3.5 w-3.5" />
-                    <span className="text-[10px] font-bold uppercase">Humidity</span>
+                    <span className="text-[10px] font-bold uppercase">{tr("Humidity")}</span>
                   </div>
                   <p className="mt-1 text-sm font-extrabold text-[#1a3d52]">
                     {environment.relativeHumidityPct !== null && environment.relativeHumidityPct !== undefined
                       ? `${environment.relativeHumidityPct}%`
                       : "—"}
                   </p>
-                  <p className="text-[9px] text-[#718b96]">Relative moisture</p>
+                  <p className="text-[9px] text-[#718b96]">{tr("Relative moisture")}</p>
                 </div>
 
                 {/* Surface Precipitation */}
                 <div className="rounded-xl border border-[#d6e7eb] bg-white p-2.5 transition hover:border-[#b7dbe2]">
                   <div className="flex items-center gap-1.5 text-[#1b768a]">
                     <CloudRain className="h-3.5 w-3.5" />
-                    <span className="text-[10px] font-bold uppercase">Precip</span>
+                    <span className="text-[10px] font-bold uppercase">{tr("Precip")}</span>
                   </div>
                   <p className="mt-1 text-sm font-extrabold text-[#1a3d52]">
                     {environment.precipitationMm !== null ? `${environment.precipitationMm} mm` : "—"}
                   </p>
                   <p className="text-[9px] text-[#718b96]">
-                    {environment.precipitationMm !== null ? "Surface rainfall" : "Precipitation unavailable"}
+                    {environment.precipitationMm !== null ? tr("Surface rainfall") : tr("Precipitation unavailable")}
                   </p>
                 </div>
 
@@ -271,7 +275,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                 <div className="rounded-xl border border-[#d6e7eb] bg-white p-2.5 transition hover:border-[#b7dbe2]">
                   <div className="flex items-center gap-1.5 text-[#1b768a]">
                     <Wind className="h-3.5 w-3.5" />
-                    <span className="text-[10px] font-bold uppercase">Wind</span>
+                    <span className="text-[10px] font-bold uppercase">{tr("Wind")}</span>
                   </div>
                   <p className="mt-1 text-sm font-extrabold text-[#1a3d52]">
                     {environment.windSpeedKph !== null && environment.windSpeedKph !== undefined
@@ -280,7 +284,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                     {environment.windSpeedKph !== null && <span className="text-[10px] font-medium text-[#718b96]">km/h</span>}
                   </p>
                   <p className="text-[9px] text-[#718b96]">
-                    {environment.windGustKph ? `Gusts: ${Math.round(environment.windGustKph)} km/h` : (environment.windSpeedKph !== null ? "Gusts: Mild" : "Wind unavailable")}
+                    {environment.windGustKph ? `${tr("Gusts:")} ${Math.round(environment.windGustKph)} km/h` : (environment.windSpeedKph !== null ? tr("Gusts: Mild") : tr("Wind unavailable"))}
                   </p>
                 </div>
 
@@ -288,7 +292,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                 <div className="rounded-xl border border-[#d6e7eb] bg-white p-2.5 transition hover:border-[#b7dbe2]">
                   <div className="flex items-center gap-1.5 text-[#1b768a]">
                     <Gauge className="h-3.5 w-3.5" />
-                    <span className="text-[10px] font-bold uppercase">Pressure</span>
+                    <span className="text-[10px] font-bold uppercase">{tr("Pressure")}</span>
                   </div>
                   <p className="mt-1 text-sm font-extrabold text-[#1a3d52]">
                     {environment.surfacePressureHpa
@@ -296,7 +300,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                       : "—"}{" "}
                     {environment.surfacePressureHpa && <span className="text-[10px] font-medium text-[#718b96]">hPa</span>}
                   </p>
-                  <p className="text-[9px] text-[#718b96]">{environment.surfacePressureHpa ? "Barometric level" : "Pressure unavailable"}</p>
+                  <p className="text-[9px] text-[#718b96]">{environment.surfacePressureHpa ? tr("Barometric level") : tr("Pressure unavailable")}</p>
                 </div>
 
                 {/* UV Index */}
@@ -306,7 +310,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                     <div className="rounded-xl border border-[#d6e7eb] bg-white p-2.5 transition hover:border-[#b7dbe2]">
                       <div className="flex items-center gap-1.5 text-amber-600">
                         <Sun className="h-3.5 w-3.5" />
-                        <span className="text-[10px] font-bold uppercase">UV Index</span>
+                        <span className="text-[10px] font-bold uppercase">{tr("UV Index")}</span>
                       </div>
                       <p className="mt-1 text-sm font-extrabold text-[#1a3d52]">
                         {environment.uvIndex !== null && environment.uvIndex !== undefined
@@ -314,7 +318,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                           : "—"}
                       </p>
                       <span className={cn("mt-0.5 inline-block rounded px-1.5 py-0.2 text-[8px] font-bold border", uvBadge.color)}>
-                        {uvBadge.label}
+                        {tr(uvBadge.label)}
                       </span>
                     </div>
                   );
@@ -327,13 +331,13 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                     <div className="rounded-xl border border-[#d6e7eb] bg-white p-2.5 transition hover:border-[#b7dbe2]">
                       <div className="flex items-center gap-1.5 text-emerald-600">
                         <Droplets className="h-3.5 w-3.5" />
-                        <span className="text-[10px] font-bold uppercase">Air Quality</span>
+                        <span className="text-[10px] font-bold uppercase">{tr("Air Quality")}</span>
                       </div>
                       <p className="mt-1 text-sm font-extrabold text-[#1a3d52]">
                         {environment.usAqi !== null ? `AQI ${environment.usAqi}` : "—"}
                       </p>
                       <span className={cn("mt-0.5 inline-block rounded px-1.5 py-0.2 text-[8px] font-bold border", aqiBadge.color)}>
-                        {aqiBadge.label}
+                        {tr(aqiBadge.label)}
                       </span>
                     </div>
                   );
@@ -345,7 +349,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
             <div className="flex items-center gap-2 rounded-xl bg-[#eef7f9] p-3 text-[11px] leading-snug text-[#456b7c]">
               <Info className="h-4 w-4 shrink-0 text-[#1b768a]" />
               <span>
-                Telemetry sampled via Open-Meteo High-Resolution Numerical Weather Prediction model. Refreshed continuously.
+                {tr("Telemetry sampled via Open-Meteo High-Resolution Numerical Weather Prediction model. Refreshed continuously.")}
               </span>
             </div>
           </div>
@@ -387,14 +391,14 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                   </span>
                   <div>
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#496b79]">
-                      AI Predictive Hazard Assessment
+                      {tr("AI Predictive Hazard Assessment")}
                     </p>
                     <p className="text-[9px] font-semibold text-[#1b768a] flex items-center gap-1 mt-0.5 mb-0.5">
                       <MapPin className="h-2.5 w-2.5 shrink-0" />
                       {buildLocationLabel(location)}
                     </p>
                     <h3 className="text-sm font-extrabold text-[#153a50]">
-                      {predictions?.primaryThreat ?? "Normal Baseline Atmospheric Profile"}
+                      {predictions?.primaryThreat ?? tr("Normal Baseline Atmospheric Profile")}
                     </h3>
                   </div>
                 </div>
@@ -411,7 +415,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                       : "bg-emerald-600 text-white ring-emerald-700"
                   )}
                 >
-                  {overallRisk} RISK LEVEL
+                  {trTier(overallRisk)} {tr("RISK LEVEL")}
                 </span>
               </div>
 
@@ -424,9 +428,9 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
             {problems.length > 0 ? (
               <div className="space-y-3">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#5f7d8c]">
-                  Anticipated Problems &amp; Operational Directives
+                  {tr("Anticipated Problems & Operational Directives")}
                   <span className="ml-1 normal-case font-semibold text-[#1b768a]">— {buildShortLocationLabel(location)}</span>
-                  <span className="ml-1 text-[#7a9aaa]">({problems.length} Detected)</span>
+                  <span className="ml-1 text-[#7a9aaa]">({problems.length} {tr("Detected")})</span>
                 </p>
 
                 {problems.map((prob) => (
@@ -452,7 +456,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                         <div>
                           <h4 className="text-xs font-bold text-[#1a3e54]">{prob.title}</h4>
                           <p className="text-[10px] font-medium text-[#76909c]">
-                            Horizon: <span className="font-semibold text-[#305566]">{prob.triggerHorizon}</span>
+                            {tr("Horizon:")} <span className="font-semibold text-[#305566]">{prob.triggerHorizon}</span>
                           </p>
                           <span className="mt-0.5 inline-flex items-center gap-1 text-[9px] font-semibold text-[#1b768a]">
                             <MapPin className="h-2.5 w-2.5 shrink-0" />
@@ -463,7 +467,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
 
                       <div className="flex items-center gap-2">
                         <div className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-slate-200">
-                          <span>{prob.probabilityPct}% Prob</span>
+                          <span>{prob.probabilityPct}% {tr("Prob")}</span>
                         </div>
                         <span
                           className={cn(
@@ -471,7 +475,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                             getSeverityBadge(prob.severity)
                           )}
                         >
-                          {prob.severity}
+                          {trTier(prob.severity)}
                         </span>
                       </div>
                     </div>
@@ -496,7 +500,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                     {/* Ground Evidence */}
                     <div className="mt-2.5 rounded-xl bg-[#f7fbfc] p-2.5">
                       <p className="text-[9px] font-bold uppercase tracking-wider text-[#5f7d8c]">
-                        Causal Telemetry Trigger:
+                        {tr("Causal Telemetry Trigger:")}
                       </p>
                       <ul className="mt-1 list-inside list-disc space-y-0.5 text-[10px] text-[#4b6d7c]">
                         {prob.causalFactors.map((f, i) => (
@@ -507,13 +511,13 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
 
                     {/* Anticipated Impact */}
                     <p className="mt-2 text-[10px] leading-relaxed text-[#597887]">
-                      <span className="font-bold text-[#23495d]">Anticipated Impact:</span> {prob.anticipatedImpact}
+                      <span className="font-bold text-[#23495d]">{tr("Anticipated Impact:")}</span> {prob.anticipatedImpact}
                     </p>
 
                     {/* Action Directives */}
                     <div className="mt-2 border-t border-[#edf4f6] pt-2">
                       <p className="text-[9px] font-bold uppercase tracking-wider text-[#1b768a]">
-                        Recommended Authority Directives:
+                        {tr("Recommended Authority Directives:")}
                       </p>
                       <div className="mt-1 space-y-1">
                         {prob.immediateDirectives.map((dir, i) => (
@@ -530,9 +534,9 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
             ) : (
               <div className="rounded-2xl border border-dashed border-[#cfe3e7] bg-[#f8fcfc] p-6 text-center">
                 <ShieldCheck className="mx-auto h-8 w-8 text-emerald-600" />
-                <h4 className="mt-2 text-xs font-bold text-[#1a3d52]">No Severe Weather Threats Detected</h4>
+                <h4 className="mt-2 text-xs font-bold text-[#1a3d52]">{tr("No Severe Weather Threats Detected")}</h4>
                 <p className="mt-1 text-[11px] text-[#718b96]">
-                  Current weather patterns indicate low probability of flash floods, landslides, or squalls over the next 48 hours.
+                  {tr("Current weather patterns indicate low probability of flash floods, landslides, or squalls over the next 48 hours.")}
                 </p>
               </div>
             )}
@@ -544,14 +548,14 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#1b768a]">
-                7-Day Weather Forecast
+                {tr("7-Day Weather Forecast")}
               </p>
               <h3 className="mt-0.5 text-sm font-extrabold text-[#163c58]">
-                Meteorological Outlook for {buildLocationLabel(location)}
+                {tr("Meteorological Outlook for")} {buildLocationLabel(location)}
               </h3>
             </div>
             <p className="text-[10px] text-[#718b96]">
-              Click any day to inspect specific operational thresholds
+              {tr("Click any day to inspect specific operational thresholds")}
             </p>
           </div>
 
@@ -560,8 +564,8 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
               {environment.forecast.map((day, idx) => {
                 const isSelected = idx === selectedForecastIndex;
                 const d = new Date(`${day.date}T00:00:00`);
-                const weekday = idx === 0 ? "Today" : d.toLocaleDateString("en-IN", { weekday: "short" });
-                const dateNum = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+                const weekday = idx === 0 ? tr("Today") : d.toLocaleDateString(locale, { weekday: "short" });
+                const dateNum = d.toLocaleDateString(locale, { day: "numeric", month: "short" });
                 const uvBadge = getUvBadge(day.uvIndexMax);
 
                 return (
@@ -590,7 +594,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                           "h-5 w-5"
                         )}
                         <span className="text-[10px] font-bold leading-tight text-[#22475a] line-clamp-1">
-                          {day.weatherDescription ?? "Fair"}
+                          {tr(day.weatherDescription ?? "Fair")}
                         </span>
                       </div>
 
@@ -608,7 +612,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                       {/* Rain % & Sum */}
                       <div className="flex items-center justify-between text-[#577685]">
                         <span className="flex items-center gap-1">
-                          <CloudRain className="h-3 w-3 text-[#1b768a]" /> Rain
+                          <CloudRain className="h-3 w-3 text-[#1b768a]" /> {tr("Rain")}
                         </span>
                         <span className="font-bold text-[#1d4357]">
                           {day.precipitationProbability ?? 0}% ({day.precipitationSumMm ?? 0} mm)
@@ -618,7 +622,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                       {/* Wind */}
                       <div className="flex items-center justify-between text-[#577685]">
                         <span className="flex items-center gap-1">
-                          <Wind className="h-3 w-3 text-[#1b768a]" /> Wind
+                          <Wind className="h-3 w-3 text-[#1b768a]" /> {tr("Wind")}
                         </span>
                         <span className="font-semibold text-[#1d4357]">
                           {day.windSpeedMaxKph ? `${Math.round(day.windSpeedMaxKph)} km/h` : "—"}
@@ -628,7 +632,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
                       {/* UV index */}
                       {day.uvIndexMax !== null && day.uvIndexMax !== undefined && (
                         <div className="flex items-center justify-between">
-                          <span className="text-[#577685]">UV Max</span>
+                          <span className="text-[#577685]">{tr("UV Max")}</span>
                           <span className={cn("rounded px-1 text-[8px] font-bold", uvBadge.color)}>
                             {day.uvIndexMax.toFixed(0)}
                           </span>
@@ -641,7 +645,7 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
             </div>
           ) : (
             <div className="mt-3 rounded-xl border border-dashed border-[#d1e1e4] bg-white p-4 text-center text-xs text-[#758a94]">
-              Multi-day forecast telemetry is being fetched for this district.
+              {tr("Multi-day forecast telemetry is being fetched for this district.")}
             </div>
           )}
 
@@ -649,16 +653,16 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
           {activeDay && (
             <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#cfe2e7] bg-[#f2f9fb] p-3.5 text-xs text-[#2c5264]">
               <div className="flex items-center gap-2">
-                <span className="font-bold">Focused Outlook:</span>
+                <span className="font-bold">{tr("Focused Outlook:")}</span>
                 <span>
-                  {new Date(`${activeDay.date}T00:00:00`).toLocaleDateString("en-IN", {
+                  {new Date(`${activeDay.date}T00:00:00`).toLocaleDateString(locale, {
                     weekday: "long",
                     day: "numeric",
                     month: "long",
                   })}
                 </span>
                 <span className="rounded-lg bg-white px-2 py-0.5 text-[10px] font-bold text-[#1b768a] shadow-xs">
-                  {activeDay.weatherDescription}
+                  {tr(activeDay.weatherDescription ?? "Fair")}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-lg bg-[#e8f4f7] px-2 py-0.5 text-[9px] font-semibold text-[#1b768a]">
                   <MapPin className="h-2.5 w-2.5 shrink-0" />
@@ -667,13 +671,13 @@ export function LiveWeatherCommandCenter({ context }: { context: IndiaLocationCo
               </div>
               <div className="flex flex-wrap items-center gap-4 text-[11px]">
                 <span>
-                  <strong>Range:</strong> {activeDay.temperatureMinC ?? "—"}°C to {activeDay.temperatureMaxC ?? "—"}°C
+                  <strong>{tr("Range:")}</strong> {activeDay.temperatureMinC ?? "—"}°C {tr("to")} {activeDay.temperatureMaxC ?? "—"}°C
                 </span>
                 <span>
-                  <strong>Precipitation:</strong> {activeDay.precipitationProbability ?? 0}% probability · {activeDay.precipitationSumMm ?? 0} mm total
+                  <strong>{tr("Precipitation:")}</strong> {activeDay.precipitationProbability ?? 0}% {tr("probability")} · {activeDay.precipitationSumMm ?? 0} mm {tr("total")}
                 </span>
                 <span>
-                  <strong>Peak Gusts:</strong> {activeDay.windGustMaxKph ?? "—"} km/h
+                  <strong>{tr("Peak Gusts:")}</strong> {activeDay.windGustMaxKph ?? "—"} km/h
                 </span>
               </div>
             </div>

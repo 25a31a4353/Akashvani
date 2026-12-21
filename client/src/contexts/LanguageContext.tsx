@@ -1,4 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import {
+  translateCategoryCode,
+  translateHazardCode,
+  translatePhrase,
+  translateRoleCode,
+  translateSuitabilityCode,
+  translateTierCode,
+} from "./uiTranslations";
 
 export type Language = "en" | "hi" | "te";
 
@@ -519,16 +527,35 @@ interface LanguageContextValue {
   language: Language;
   setLanguage: (lang: Language) => void;
   t: TranslationDictionary;
+  tr: (enText: string) => string;
+  trHazard: (hazard: string | null | undefined) => string;
+  trRole: (role: string) => string;
+  trSuitability: (status: string) => string;
+  trTier: (tier: string) => string;
+  trCategory: (category: string) => string;
 }
 
 const LanguageContext = createContext<LanguageContextValue>({
   language: "en",
   setLanguage: () => {},
   t: en,
+  tr: (s: string) => s,
+  trHazard: (h) => (h ? h.replace(/_/g, " ") : "UNAVAILABLE"),
+  trRole: (r) => r.replace(/_/g, " "),
+  trSuitability: (s) => s,
+  trTier: (tier) => tier,
+  trCategory: (cat) => cat,
 });
 
-export function LanguageProvider({ children }: { children: React.ReactNode }) {
+export function LanguageProvider({
+  children,
+  initialLanguage,
+}: {
+  children: React.ReactNode;
+  initialLanguage?: Language;
+}) {
   const [language, setLanguageState] = useState<Language>(() => {
+    if (initialLanguage) return initialLanguage;
     if (typeof window !== "undefined") {
       const stored = localStorage.getItem("resq_language");
       if (stored === "en" || stored === "hi" || stored === "te") return stored;
@@ -544,9 +571,15 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   };
 
   const t = dictionaries[language] ?? en;
+  const tr = (enText: string) => translatePhrase(enText, language);
+  const trHazard = (hazard: string | null | undefined) => translateHazardCode(hazard, language);
+  const trRole = (role: string) => translateRoleCode(role, language);
+  const trSuitability = (status: string) => translateSuitabilityCode(status, language);
+  const trTier = (tier: string) => translateTierCode(tier, language);
+  const trCategory = (category: string) => translateCategoryCode(category, language);
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t }}>
+    <LanguageContext.Provider value={{ language, setLanguage, t, tr, trHazard, trRole, trSuitability, trTier, trCategory }}>
       {children}
     </LanguageContext.Provider>
   );

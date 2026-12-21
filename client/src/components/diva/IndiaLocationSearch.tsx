@@ -1,10 +1,12 @@
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
+import { useLanguage } from "@/contexts/LanguageContext";
 import type { IndiaLocation } from "@shared/india";
 import { Loader2, MapPin, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 export function IndiaLocationSearch({ onSelect, tone = "light" }: { onSelect: (location: IndiaLocation) => void; tone?: "light" | "dark" }) {
+  const { tr, trCategory } = useLanguage();
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -84,7 +86,7 @@ export function IndiaLocationSearch({ onSelect, tone = "light" }: { onSelect: (l
           if (query.trim().length >= 2) setIsOpen(true);
         }}
         onKeyDown={handleKeyDown}
-        placeholder="Search India: state, city, district, locality"
+        placeholder={tr("Search India: state, city, district, locality")}
         className={
           dark
             ? "h-10 rounded-xl border-[#3c5964] bg-[#0c2029]/95 pl-9 pr-16 text-sm text-[#e7f5f6] shadow-2xl placeholder:text-[#8ca4ab] focus-visible:ring-[#66be83]"
@@ -120,7 +122,7 @@ export function IndiaLocationSearch({ onSelect, tone = "light" }: { onSelect: (l
           }`}
         >
           {results.isLoading ? (
-            <p className={`px-3 py-3 text-xs ${dark ? "text-[#9eb4ba]" : "text-[#6f8490]"}`}>Searching India…</p>
+            <p className={`px-3 py-3 text-xs ${dark ? "text-[#9eb4ba]" : "text-[#6f8490]"}`}>{tr("Searching India…")}</p>
           ) : items.length ? (
             items.map((item, idx) => {
               const isActive = idx === activeIndex;
@@ -160,7 +162,7 @@ export function IndiaLocationSearch({ onSelect, tone = "light" }: { onSelect: (l
                         dark ? "text-[#91aab1]" : "text-[#718690]"
                       }`}
                     >
-                      {item.category} · {item.displayName}
+                      {trCategory(item.category)} · {item.displayName}
                     </span>
                   </span>
                 </button>
@@ -168,7 +170,7 @@ export function IndiaLocationSearch({ onSelect, tone = "light" }: { onSelect: (l
             })
           ) : (
             <p className={`px-3 py-3 text-xs ${dark ? "text-[#9eb4ba]" : "text-[#6f8490]"}`}>
-              No matching Indian location was found.
+              {tr("No matching Indian location was found.")}
             </p>
           )}
         </div>
