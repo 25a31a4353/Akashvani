@@ -1,6 +1,6 @@
-export type WorkspaceId = "dashboard" | "map" | "risk" | "capacity" | "relocation" | "reports" | "dataset" | "replay" | "whatif" | "cases";
+export type WorkspaceId = "dashboard" | "map" | "risk" | "capacity" | "notifications" | "relocation" | "reports" | "dataset" | "replay" | "whatif" | "cases";
 
-const primaryIds: WorkspaceId[] = ["dashboard", "map", "risk", "capacity"];
+const primaryIds: WorkspaceId[] = ["dashboard", "map", "risk", "capacity", "notifications"];
 const historyIds: WorkspaceId[] = ["dataset", "replay", "whatif", "cases"];
 
 export function isPrimaryWorkspace(id: WorkspaceId) {
@@ -10,6 +10,7 @@ export function isPrimaryWorkspace(id: WorkspaceId) {
 export function workspaceSectionLabel(id: WorkspaceId) {
   if (id === "dashboard") return "Overview";
   if (id === "map") return "Map";
+  if (id === "notifications") return "Notifications";
   if (historyIds.includes(id)) return "History & data";
   return "Assessment";
 }
@@ -32,6 +33,7 @@ export function workspaceTitle(id: WorkspaceId) {
     map: "Explore the map",
     risk: "Risk assessment",
     capacity: "Site capacity",
+    notifications: "Live High Alerts & Notifications",
     relocation: "Plan relocation",
     reports: "Reports",
     dataset: "Dataset Lab",

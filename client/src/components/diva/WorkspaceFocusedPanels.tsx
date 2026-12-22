@@ -12,6 +12,7 @@ import {
 import {
   AlertTriangle,
   ArrowRight,
+  Bell,
   Building2,
   CheckCircle2,
   Compass,
@@ -261,6 +262,7 @@ export function WorkspaceFocusedSidebar({
   context,
   whatIfParams,
   reportCount,
+  notificationsCount = 0,
   isReportPending,
   onNavigate,
   onSelectLocation,
@@ -270,6 +272,7 @@ export function WorkspaceFocusedSidebar({
   context: IndiaLocationContext;
   whatIfParams: WhatIfSimulationParams;
   reportCount: number;
+  notificationsCount?: number;
   isReportPending?: boolean;
   onNavigate: (workspace: WorkspaceId) => void;
   onSelectLocation: (loc: IndiaLocation) => void;
@@ -654,6 +657,30 @@ export function WorkspaceFocusedSidebar({
           >
             <FileText className="mr-1.5 h-3.5 w-3.5" />
             {isReportPending ? tr("Generating 8-Page PDF…") : tr("Download Location PDF")}
+          </Button>
+        </div>
+      )}
+
+      {workspace === "notifications" && (
+        <div className="flex flex-1 flex-col gap-3 p-4 text-xs">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-[#b91c1c]" />
+            <p className="text-xs font-bold text-[#193d53]">{tr("Daily Alert Dispatch")}</p>
+          </div>
+          <div className="rounded-xl border border-[#fecaca] bg-[#fff5f5] p-3">
+            <p className="text-[10px] font-bold uppercase text-[#991b1b]">{tr("Top 20 High Alerts Across India")}</p>
+            <p className="mt-1 text-xl font-bold text-[#b91c1c]">{notificationsCount}</p>
+            <p className="mt-0.5 text-[10px] text-[#7f1d1d]">{tr("Daily 24h Refresh (IST)")}</p>
+          </div>
+          <div className="rounded-xl border border-[#e3ecee] bg-[#f8fbfc] p-3 text-[11px] leading-relaxed text-[#4f6d7a]">
+            <p className="font-bold text-[#193d53]">{tr("Active Notification Synced to Dashboard")}</p>
+            <p className="mt-1">{context.location.name} ({trTier(tier)}) — {trHazard(canonical.primaryHazard)}.</p>
+          </div>
+          <Button onClick={() => onNavigate("dashboard")} className="mt-auto h-9 w-full rounded-xl bg-[#173d59] text-xs font-semibold text-white hover:bg-[#0d304a]">
+            {tr("Open Full Dashboard")}
+          </Button>
+          <Button onClick={() => onNavigate("relocation")} variant="outline" className="h-8 w-full rounded-lg text-xs">
+            {tr("Evacuation Plan")}
           </Button>
         </div>
       )}

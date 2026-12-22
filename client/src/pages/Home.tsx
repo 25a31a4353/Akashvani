@@ -9,6 +9,7 @@ import { HistoricalLab } from "@/components/diva/HistoricalLab";
 import { ReportArchiveList } from "@/components/diva/ReportArchiveList";
 import { IndiaContextSidebar, IndiaLocationSummaryStrip, SelectedLocationCandidateCapacityTable, SelectedLocationForecast, SelectedLocationForecastDetails, SelectedLocationHazardDecisionPanel, SelectedLocationPriorityQueue, SelectedLocationRelocationPanel, SelectedLocationReportAction, lookupRealDistrict } from "@/components/diva/SelectedLocationDecisionPanels";
 import { computeLocationInsightsCharts, DEFAULT_WHATIF_PARAMS, WorkspaceCaseStudiesGallery, WorkspaceDatasetCoverageHeader, WorkspaceFocusedSidebar, WorkspaceHistoricalCatalogSection, WorkspaceScenarioStressSimulator, type WhatIfSimulationParams } from "@/components/diva/WorkspaceFocusedPanels";
+import { NotificationsWorkspace } from "@/components/diva/NotificationsWorkspace";
 import { canonicalTierBadgeClass, formatHazardLabel, resolveCanonicalDecisionState } from "@/components/diva/canonicalDecisionUi";
 import { AssamDisasterHistory } from "@/components/diva/AssamDisasterHistory";
 import { AssamStateProfile } from "@/components/diva/AssamStateProfile";
@@ -20,8 +21,9 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import type { DecisionNarrative, RiskLevel } from "@shared/diva";
+import type { IndiaHighAlertNotification } from "@shared/notifications";
 import { buildIndiaLocationSearch, resolveIndiaLocationFromSearch, resolveIndiaLocationSelection, type IndiaLocation, type IndiaLocationContext } from "@shared/india";
-import { BarChart3, Bot, Building2, ChevronDown, CircleAlert, CloudRain, Database, Download, FileText, Filter, FlaskConical, History, Layers3, Loader2, MapPin, Menu, MoreHorizontal, PanelRightOpen, Radio, Search, ShieldAlert, SlidersHorizontal, Sparkles, Upload, Users, X } from "lucide-react";
+import { BarChart3, Bell, Bot, Building2, ChevronDown, CircleAlert, CloudRain, Database, Download, FileText, Filter, FlaskConical, History, Layers3, Loader2, MapPin, Menu, MoreHorizontal, PanelRightOpen, Radio, Search, ShieldAlert, SlidersHorizontal, Sparkles, Upload, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { LanguageSelector } from "@/components/LanguageSelector";
@@ -37,6 +39,7 @@ const navigation: Array<{ id: Workspace; label: string; icon: typeof BarChart3 }
   { id: "map", label: "Map", icon: MapPin },
   { id: "risk", label: "Risk assessment", icon: ShieldAlert },
   { id: "capacity", label: "Site capacity", icon: Building2 },
+  { id: "notifications", label: "Notification", icon: Bell },
   { id: "relocation", label: "Relocation", icon: Users },
   { id: "dataset", label: "Dataset Lab", icon: Database },
   { id: "replay", label: "Historical Replay", icon: History },
@@ -45,8 +48,8 @@ const navigation: Array<{ id: Workspace; label: string; icon: typeof BarChart3 }
   { id: "reports", label: "Reports", icon: FileText },
 ];
 
-const primaryNavigation = navigation.slice(0, 4);
-const secondaryNavigation = navigation.slice(4);
+const primaryNavigation = navigation.slice(0, 5);
+const secondaryNavigation = navigation.slice(5);
 
 const initialLayers: Record<string, boolean> = {
   placeLabels: true, // Progressive geographic place labels (Esri / OSM Reference)
@@ -121,6 +124,7 @@ export default function Home() {
   const [isSosOpen, setIsSosOpen] = useState(false);
   const [isResponderDrawerOpen, setIsResponderDrawerOpen] = useState(false);
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
+  const [latestGeneratedAlert, setLatestGeneratedAlert] = useState<IndiaHighAlertNotification | null>(null);
   const artifactInputRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
   const dashboardQuery = trpc.diva.dashboard.useQuery();
@@ -128,6 +132,26 @@ export default function Home() {
   const assessmentQuery = trpc.diva.assessment.useQuery({ id: selectedId });
   const filteredQuery = trpc.diva.areas.useQuery(filters);
   const reportsQuery = trpc.diva.reports.useQuery();
+  const notificationsQuery = trpc.diva.notifications.list.useQuery(undefined, {
+    staleTime: 60 * 60 * 1000,
+    refetchInterval: 60 * 60 * 1000,
+    retry: 1,
+  });
+  const refreshNotifications = trpc.diva.notifications.refresh.useMutation({
+    onSuccess: data => {
+      utils.diva.notifications.list.setData(undefined, data);
+    },
+  });
+  const generateLocationNotification = trpc.diva.notifications.generateForLocation.useMutation({
+    onSuccess: alert => {
+      utils.diva.notifications.list.invalidate();
+      setLatestGeneratedAlert(alert);
+      setIndiaLocation(alert.location);
+      setLocationNotice(null);
+      window.history.replaceState(null, "", buildIndiaLocationSearch(alert.location, "dashboard"));
+      setWorkspace("dashboard");
+    },
+  });
   const generateNarrative = trpc.diva.generateNarrative.useMutation({ onSuccess: result => setNarrative(result.narrative) });
   const rerunAnalysis = trpc.diva.riskAnalyze.useMutation({ onSuccess: () => assessmentQuery.refetch() });
   const generateReport = trpc.diva.generateReport.useMutation({ onSuccess: result => { utils.diva.reports.invalidate(); window.open(result.url, "_blank", "noopener,noreferrer"); } });
@@ -432,8 +456,8 @@ export default function Home() {
         boundaries: true,
         redZones: true,
         exposedHabitations: next !== "capacity",
-        routes: next === "dashboard" || next === "map" || next === "relocation" || next === "capacity" || next === "whatif" || next === "cases" || next === "reports",
-        facilities: next === "dashboard" || next === "map" || next === "capacity" || next === "relocation" || next === "dataset" || next === "whatif" || next === "cases" || next === "reports",
+        routes: next === "dashboard" || next === "map" || next === "relocation" || next === "capacity" || next === "notifications" || next === "whatif" || next === "cases" || next === "reports",
+        facilities: next === "dashboard" || next === "map" || next === "capacity" || next === "relocation" || next === "notifications" || next === "dataset" || next === "whatif" || next === "cases" || next === "reports",
         hospitals: next === "capacity",
         infrastructure: next === "capacity",
         floodPlains: next === "risk" || next === "replay",
@@ -448,6 +472,25 @@ export default function Home() {
       return base;
     });
   }, []);
+
+  const syncAlertToDashboard = useCallback(
+    (alert: IndiaHighAlertNotification, targetWorkspace: "dashboard" | "relocation" | "map" = "dashboard") => {
+      setLatestGeneratedAlert(alert);
+      setIndiaLocation(alert.location);
+      setLocationNotice(null);
+      setWorkspace(targetWorkspace);
+      window.history.replaceState(null, "", buildIndiaLocationSearch(alert.location, targetWorkspace));
+      setLayers(current => ({
+        ...current,
+        boundaries: true,
+        redZones: true,
+        exposedHabitations: true,
+        routes: true,
+        facilities: true,
+      }));
+    },
+    []
+  );
 
   const selectArea = useCallback((id: string) => { setSelectedId(id); setSearch(""); setShowScenarioPanel(true); selectWorkspace("map"); }, [selectWorkspace]);
   const toggleArray = <T extends string,>(value: T, current: T[], set: (values: T[]) => void) => set(current.includes(value) ? current.filter(item => item !== value) : [...current, value]);
@@ -693,10 +736,10 @@ export default function Home() {
         </div>
       </div>
     </header>
-    {isMobileNavOpen && <div className="fixed inset-0 z-50 bg-[#15384f]/35 lg:hidden" role="dialog" aria-label={tr("Navigation menu")}><aside className="h-full w-[286px] bg-white p-4 shadow-2xl"><div className="flex items-center justify-between border-b border-[#e5edef] pb-3"><p className="text-sm font-bold text-[#274a60]">{tr("Decision support")}</p><Button variant="ghost" size="icon" onClick={() => setIsMobileNavOpen(false)} aria-label="Close navigation"><X className="h-4 w-4" /></Button></div><nav className="mt-4 space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" />{tr(item.label)}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" />{tr(item.label)}</button>; })}</div>}</div></nav></aside></div>}
+    {isMobileNavOpen && <div className="fixed inset-0 z-50 bg-[#15384f]/35 lg:hidden" role="dialog" aria-label={tr("Navigation menu")}><aside className="h-full w-[286px] bg-white p-4 shadow-2xl"><div className="flex items-center justify-between border-b border-[#e5edef] pb-3"><p className="text-sm font-bold text-[#274a60]">{tr("Decision support")}</p><Button variant="ghost" size="icon" onClick={() => setIsMobileNavOpen(false)} aria-label="Close navigation"><X className="h-4 w-4" /></Button></div><nav className="mt-4 space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" /><span className="flex-1">{tr(item.label)}</span>{item.id === "notifications" && notificationsQuery.data?.alerts.length ? <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold text-[#991b1b]">{notificationsQuery.data.alerts.length}</span> : null}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" />{tr(item.label)}</button>; })}</div>}</div></nav></aside></div>}
     {isMoreOpen && <div className="fixed right-4 top-[62px] z-50 w-56 rounded-xl border border-[#dce7ea] bg-white p-2 shadow-xl"><button onClick={() => { selectWorkspace("reports"); setIsMoreOpen(false); }} className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#315a6c] hover:bg-[#f2f8f9]">{tr("Open persistent reports")}</button><button onClick={() => { setIndiaLocation(resolveIndiaLocationFromSearch("")); window.history.replaceState(null, "", window.location.pathname); setLocationNotice(null); selectWorkspace("map"); setIsMoreOpen(false); }} className="mt-1 w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#315a6c] hover:bg-[#f2f8f9]">{tr("Reset India location")}</button></div>}
     <div className="flex min-h-[calc(100vh-68px)]">
-      <aside className="hidden w-[232px] shrink-0 border-r border-[#e0e8eb] bg-[#fbfcfc] p-3 lg:block"><div className="px-3 pb-3 pt-2"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8a99a2]">{tr("Decision support")}</p></div><nav className="space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} />{tr(item.label)}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} />{tr(item.label)}</button>; })}</div>}</div></nav><div className="mt-7 rounded-xl border border-[#e1ebed] bg-[#f3f8f8] p-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#dceff0] text-[#1c7381]"><Sparkles className="h-3.5 w-3.5" /></span><div><p className="text-xs font-bold text-[#315263]">{tr("Analyst review")}</p><p className="text-[10px] text-[#718995]">{tr("AI narratives remain reviewable")}</p></div></div></div><div className="mt-auto px-3 pt-8 text-[10px] leading-relaxed text-[#84949d]">{tr("DIVA is a decision-support demonstration. It does not represent authoritative hazard information.")}</div></aside>
+      <aside className="hidden w-[232px] shrink-0 border-r border-[#e0e8eb] bg-[#fbfcfc] p-3 lg:block"><div className="px-3 pb-3 pt-2"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8a99a2]">{tr("Decision support")}</p></div><nav className="space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} /><span className="flex-1">{tr(item.label)}</span>{item.id === "notifications" && notificationsQuery.data?.alerts.length ? <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold text-[#991b1b]">{notificationsQuery.data.alerts.length}</span> : null}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} />{tr(item.label)}</button>; })}</div>}</div></nav><div className="mt-7 rounded-xl border border-[#e1ebed] bg-[#f3f8f8] p-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#dceff0] text-[#1c7381]"><Sparkles className="h-3.5 w-3.5" /></span><div><p className="text-xs font-bold text-[#315263]">{tr("Analyst review")}</p><p className="text-[10px] text-[#718995]">{tr("AI narratives remain reviewable")}</p></div></div></div><div className="mt-auto px-3 pt-8 text-[10px] leading-relaxed text-[#84949d]">{tr("DIVA is a decision-support demonstration. It does not represent authoritative hazard information.")}</div></aside>
       <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-5">
         <div className="mx-auto max-w-[1660px]">{locationNotice && <div role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-[#ead6a3] bg-[#fff8e7] px-3 py-2 text-[11px] font-medium text-[#795c16]"><CircleAlert className="h-4 w-4 shrink-0" />{locationNotice}</div>}
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#1f788d]">{tr(workspaceSectionLabel(workspace))}</p><h1 className="mt-1 text-xl font-bold tracking-tight text-[#15384f] sm:text-2xl">{tr(workspaceTitle(workspace))}</h1></div><div className="flex items-center gap-2"><span className="hidden rounded-lg border border-[#dce8eb] bg-white px-2.5 py-1.5 text-[10px] font-medium text-[#748792] sm:inline-flex">{tr("Updated")} {language === "hi" ? "geoBoundaries ADM2 सीमा · जनगणना 2011" : language === "te" ? "geoBoundaries ADM2 సరిహద్దు · జనాభా లెక్కలు 2011" : mapData.updatedAt}</span>{workspace === "dashboard" && <Button variant="outline" onClick={() => setIsInsightsOpen(current => !current)} className={cn("h-9 rounded-xl border-[#d5e2e5] bg-white text-xs font-semibold text-[#36566a]", isInsightsOpen && "bg-[#e9f5f6] text-[#146079]")}><SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> {isInsightsOpen ? tr("Hide insights") : tr("Show insights")}</Button>}<Button variant="outline" onClick={() => setIsFilterOpen(!isFilterOpen)} className={cn("h-9 rounded-xl border-[#d5e2e5] bg-white text-xs font-semibold text-[#36566a]", isFilterOpen && "bg-[#e9f5f6] text-[#146079]")}><Filter className="mr-1.5 h-3.5 w-3.5" /> {tr("Filter areas")}</Button></div></div>
@@ -749,6 +792,7 @@ export default function Home() {
                   context={indiaContextQuery.data}
                   whatIfParams={whatIfParams}
                   reportCount={reportsQuery.data?.length ?? 0}
+                  notificationsCount={notificationsQuery.data?.alerts.length ?? 0}
                   isReportPending={generateSelectedLocationReport.isPending}
                   onNavigate={selectWorkspace}
                   onSelectLocation={loc => {
@@ -760,6 +804,28 @@ export default function Home() {
                 />
               ))}
 	          </section>
+          {workspace === "dashboard" && latestGeneratedAlert && (
+            <div data-testid="active-notification-banner" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#fecaca] bg-[#fff5f5] px-4 py-3 shadow-sm">
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#991b1b]">
+                  {tr("Active Notification Synced to Dashboard")} · #{latestGeneratedAlert.rank} {latestGeneratedAlert.placeDetails.district}, {tr(latestGeneratedAlert.placeDetails.state)}
+                </p>
+                <p className="mt-0.5 text-xs font-bold text-[#15384f]">
+                  {latestGeneratedAlert.placeDetails.name} · {trTier(latestGeneratedAlert.hazardTier)} ({latestGeneratedAlert.severityScore}/100) · {trHazard(latestGeneratedAlert.primaryHazard)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#6d3232]">{tr("Reason:")} {latestGeneratedAlert.reason}</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-[#175567]">{tr("Evacuation Plan")}: {latestGeneratedAlert.evacuationPlan.actionSummary}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => selectWorkspace("notifications")} className="h-8 border-[#fca5a5] bg-white text-xs font-semibold text-[#991b1b] hover:bg-[#fef2f2]">
+                  {tr("Notification")}
+                </Button>
+                <Button type="button" size="icon" variant="ghost" onClick={() => setLatestGeneratedAlert(null)} className="h-8 w-8 text-[#991b1b]" aria-label="Dismiss alert banner">
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
           {workspace === "dashboard" && indiaContextQuery.data && (
             <div className="mt-3">
               <button
@@ -972,6 +1038,21 @@ export default function Home() {
                 }}
               />
               <HistoricalLab key="cases" initialView="cases" hideHeaderSwitcher selectedContext={indiaContextQuery.data} />
+            </div>
+          )}
+          {workspace === "notifications" && (
+            <div data-testid="workspace-notifications-main" className="mt-4">
+              <NotificationsWorkspace
+                feed={notificationsQuery.data}
+                isLoading={notificationsQuery.isLoading}
+                isRefreshing={refreshNotifications.isPending}
+                isGenerating={generateLocationNotification.isPending}
+                activeLocation={indiaLocation}
+                latestGeneratedAlert={latestGeneratedAlert}
+                onRefreshFeed={() => refreshNotifications.mutate()}
+                onGenerateCurrentLocationAlert={() => generateLocationNotification.mutate(indiaLocation)}
+                onSelectNotification={syncAlertToDashboard}
+              />
             </div>
           )}
           {(workspace === "risk" || workspace === "capacity" || workspace === "relocation" || (workspace === "dashboard" && !indiaContextQuery.data)) && (

@@ -63,24 +63,7 @@ async function getImdNowcasts(): Promise<ImdNowcastItem[]> {
   return imdNowcastCache?.data ?? [];
 }
 
-export async function resolveImdDistrictWarning(
-  districtName?: string,
-  stateName?: string
-): Promise<ImdWarningContext | null> {
-  if (!districtName) return null;
-  const items = await getImdNowcasts();
-  if (!items.length) return null;
-
-  const norm = districtName.trim().toUpperCase().replace(/[^A-Z]/g, "");
-  let found = items.find(item => item.title.replace(/[^A-Z]/g, "") === norm);
-  if (!found) {
-    found = items.find(item => {
-      const itemTitle = item.title.replace(/[^A-Z]/g, "");
-      return itemTitle.includes(norm) || norm.includes(itemTitle);
-    });
-  }
-  if (!found) return null;
-
+function parseImdNowcastItem(found: ImdNowcastItem, stateName?: string): ImdWarningContext {
   const hex = (found.color ?? "").toLowerCase();
   let warningLevel: ImdWarningContext["warningLevel"] = "NO_WARNING";
   if (hex.includes("ff0000") || hex === "#f00") warningLevel = "WARNING";
@@ -110,6 +93,33 @@ export async function resolveImdDistrictWarning(
     sourceUrl: "https://mausam.imd.gov.in/responsive/districtWiseNowcast.php",
     provenance: "OFFICIAL",
   };
+}
+
+export async function fetchAllImdNowcasts(): Promise<ImdWarningContext[]> {
+  const items = await getImdNowcasts();
+  if (!items.length) return [];
+  return items.map((item) => parseImdNowcastItem(item));
+}
+
+export async function resolveImdDistrictWarning(
+  districtName?: string,
+  stateName?: string
+): Promise<ImdWarningContext | null> {
+  if (!districtName) return null;
+  const items = await getImdNowcasts();
+  if (!items.length) return null;
+
+  const norm = districtName.trim().toUpperCase().replace(/[^A-Z]/g, "");
+  let found = items.find(item => item.title.replace(/[^A-Z]/g, "") === norm);
+  if (!found) {
+    found = items.find(item => {
+      const itemTitle = item.title.replace(/[^A-Z]/g, "");
+      return itemTitle.includes(norm) || norm.includes(itemTitle);
+    });
+  }
+  if (!found) return null;
+
+  return parseImdNowcastItem(found, stateName);
 }
 
 async function safeJson<T>(response: Response): Promise<T | null> {

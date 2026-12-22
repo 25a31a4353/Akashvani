@@ -15,6 +15,7 @@ import {
   SelectedLocationPriorityQueue,
 } from "@/components/diva/SelectedLocationDecisionPanels";
 import { LiveWeatherCommandCenter } from "@/components/diva/LiveWeatherCommandCenter";
+import { NotificationsWorkspace } from "@/components/diva/NotificationsWorkspace";
 import { AssamStateProfile } from "@/components/diva/AssamStateProfile";
 import { AssamDisasterHistory } from "@/components/diva/AssamDisasterHistory";
 
@@ -305,5 +306,99 @@ describe("3-language (English, Hindi, Telugu) UI switching across all panels (ex
     expect(teHtml).toContain("ప్రత్యక్ష వాతావరణం &amp; ముందస్తు విపత్తు అంచనా కేంద్రం");
     expect(teHtml).toContain("అస్సాం రాష్ట్ర సమాచార ప్రొఫైల్");
     expect(teHtml).toContain("అస్సాం విపత్తు చరిత్ర");
+  });
+
+  it("renders NotificationsWorkspace with Top 20 alerts across EN, Hindi, and Telugu", () => {
+    const sampleFeed = {
+      dateKey: "2026-12-21",
+      lastUpdatedAt: "2026-12-21T06:00:00Z",
+      nextScheduledRefreshAt: "2026-12-22T06:00:00Z",
+      refreshSchedule: "DAILY_24H_IST" as const,
+      imdLiveConnected: true,
+      imdActiveDistrictCount: 3,
+      officialSourcesPolled: ["IMD Mausam", "CWC", "ISRO/GSI"],
+      totalEvaluatedLocations: 68,
+      alerts: [
+        {
+          id: "ALERT-1",
+          rank: 1,
+          location: sampleContext.location,
+          placeDetails: {
+            name: "Dibrugarh",
+            district: "Dibrugarh",
+            state: "Assam",
+            stateCode: "AS",
+            category: "District" as const,
+            latitude: 27.4728,
+            longitude: 94.912,
+            population: 1326335,
+            populationFormatted: "13,26,335",
+          },
+          severityScore: 88,
+          hazardTier: "RED" as const,
+          primaryHazard: "FLOOD",
+          secondaryHazards: ["SEISMIC"],
+          sourceTag: "OFFICIAL_IMD_NOWCAST" as const,
+          sourceLabel: "IMD RED_WARNING + CWC / ISRO / GSI",
+          imdWarning: {
+            district: "Dibrugarh",
+            state: "Assam",
+            warningLevel: "WARNING" as const,
+            warningColor: "red" as const,
+            headline: "Heavy rain warning",
+            details: "Heavy rain and riverine surge warning across upper Brahmaputra.",
+            issuedAt: "2026-12-21T05:30:00Z",
+            validFrom: null,
+            validUpto: null,
+            source: "IMD Mausam",
+            sourceUrl: "https://mausam.imd.gov.in",
+            provenance: "OFFICIAL" as const,
+          },
+          reason: "Flood corridor overlap",
+          triggers: ["NRSC flood extent"],
+          evacuationPlan: {
+            priorityLevel: "HIGH" as const,
+            priorityScore: 76,
+            originName: "Rohmoria Miripathar",
+            exposedHabitationsCount: 1,
+            exposedPopulation: 1980,
+            destinationName: "Dikom Relief High School",
+            destinationRole: "SCHOOL_EVACUATION_SUPPORT",
+            destinationSuitability: "SAFE" as const,
+            eligibleSheltersCount: 2,
+            capacityStatus: "CAPACITY_UNAVAILABLE",
+            routeSummary: "14.2 km verified road route (~26 min)",
+            actionSummary: "Stage evacuation to Dikom Relief High School",
+            steps: ["Issue pre-alert to Rohmoria Miripathar."],
+          },
+          generatedAt: "2026-12-21T06:00:00Z",
+          alertDate: "2026-12-21",
+        },
+      ],
+    };
+
+    const renderNotifs = (lang: Language) =>
+      renderWithLanguage(
+        lang,
+        createElement(NotificationsWorkspace, {
+          feed: sampleFeed,
+          activeLocation: sampleContext.location,
+          latestGeneratedAlert: sampleFeed.alerts[0],
+          onRefreshFeed: () => {},
+          onGenerateCurrentLocationAlert: () => {},
+          onSelectNotification: () => {},
+        })
+      );
+
+    const enHtml = renderNotifs("en");
+    const hiHtml = renderNotifs("hi");
+    const teHtml = renderNotifs("te");
+
+    expect(enHtml).toContain("Top 20 High Alerts Across India");
+    expect(enHtml).toContain("Evacuation Plan");
+    expect(hiHtml).toContain("भारत भर की शीर्ष 20 उच्च चेतावनियाँ");
+    expect(hiHtml).toContain("निकासी योजना");
+    expect(teHtml).toContain("భారతదేశంలో అత్యధిక ప్రాధాన్యత గల టాప్ 20 హెచ్చరికలు");
+    expect(teHtml).toContain("తరలింపు ప్రణాళిక");
   });
 });

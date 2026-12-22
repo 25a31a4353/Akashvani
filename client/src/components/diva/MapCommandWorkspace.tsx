@@ -327,6 +327,7 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
                       ["dashboard", "Dashboard"],
                       ["risk", "Risk assessment"],
                       ["capacity", "Site capacity"],
+                      ["notifications", "Notification"],
                       ["relocation", "Relocation"],
                       ["whatif", "What-if simulation"],
                       ["reports", "Reports"],

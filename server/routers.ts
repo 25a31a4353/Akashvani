@@ -32,6 +32,10 @@ import { buildCarryingCapacityAssessment } from "./diva/hazards/capacity";
 import { discoverFacilities, discoverFacilitiesSync, fetchRoadRouteWithGeometry } from "./diva/hazards/facilityDiscovery";
 import { buildRelocationRecommendation } from "./diva/hazards/relocation";
 import { findRealDistrict, ALL_REAL_DISTRICTS } from "./diva/hazards/data/realDistricts";
+import {
+  generateNotificationForLocation,
+  getDailyHighAlertsFeed,
+} from "./diva/notifications";
 
 const filtersSchema = z.object({
   hazards: z.array(z.string()).default([]),
@@ -109,6 +113,17 @@ export const appRouter = router({
       normalize: publicProcedure.input(z.object({ location: indiaLocationSchema, stateCode: z.string().optional() })).query(async ({ input }) => {
         return normalizeLocation(input.location, input.stateCode);
       }),
+    }),
+    notifications: router({
+      list: publicProcedure
+        .input(z.object({ forceRefresh: z.boolean().optional() }).optional())
+        .query(({ input }) => getDailyHighAlertsFeed({ forceRefresh: input?.forceRefresh })),
+      refresh: publicProcedure.mutation(() =>
+        getDailyHighAlertsFeed({ forceRefresh: true })
+      ),
+      generateForLocation: publicProcedure
+        .input(indiaLocationSchema)
+        .mutation(({ input }) => generateNotificationForLocation(input)),
     }),
     hazards: router({
       profile: publicProcedure.input(z.object({
