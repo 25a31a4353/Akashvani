@@ -25,13 +25,13 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Setup Android SDK (API 35)
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses & ensure platform 35
+      - name: Ensure Android SDK 35 licenses accepted
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          SDK_MGR="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MGR" ]; then
+            yes | "$SDK_MGR" --licenses >/dev/null || true
+            "$SDK_MGR" "platforms;android-35" "build-tools;35.0.0" || true
+          fi
 
       - name: Install dependencies & build web bundle
         run: |
