@@ -3,7 +3,7 @@
 ## Smart India Hackathon (SIH) — Problem Statement 191
 **"Intelligent Identification of Hazard-Based Red Zones, Carrying Capacity Assessment, and Immediate Relocation Needs for Vulnerable Habitations"**
 
-Akashvani (branded in the UI as **ResQ**) is an evidence-driven, deterministic GIS decision-intelligence platform built for SIH Problem Statement 191. It integrates multi-hazard red-zone identification, carrying-capacity assessment (`null`/unavailable when unaudited), vulnerable habitation baselines, conditional safe-haven screening, and OSRM road-network evacuation routing across India.
+Akashvani (branded in the web workspace UI as **ResQ**, and packaged for mobile/desktop installation as **Akashvani**) is an evidence-driven, deterministic GIS decision-intelligence platform built for SIH Problem Statement 191. It integrates multi-hazard red-zone identification, carrying-capacity assessment (`null`/unavailable when unaudited), vulnerable habitation baselines, conditional safe-haven screening, OSRM road-network evacuation routing, daily Top-20 India alerts, live GPS weather/vulnerability notifications, and 3-language support across India.
 
 ### Core Decision Workflow
 ```
@@ -28,13 +28,13 @@ EXPLAINABLE RELOCATION DECISION & REASON CODES
 
 ## Download App (Mobile Phone & Desktop)
 
-Akashvani can be installed directly on **Android**, **iPhone/iPad**, and **Windows/macOS/Linux Desktop** using the official **Akashvani** app name and logo (`resq-logo.png`), with built-in offline caching (`client/public/sw.js`) and live GPS weather, vulnerability, and evacuation alerts:
+Akashvani can be downloaded or installed directly on **Android**, **iPhone/iPad**, and **Windows/macOS/Linux Desktop** using the official **Akashvani** name and logo ([resq-logo.png](client/public/resq-logo.png)), with built-in Service Worker offline caching ([sw.js](client/public/sw.js)), offline SOS dispatch queueing ([offlineCache.ts](client/src/lib/offlineCache.ts)), and live GPS alerts for local weather, terrain vulnerability, hazard tier, and evacuation plans:
 
-| Platform | Direct Download / Install Link | Notes |
+| Platform | Direct Download / Install Action | Details |
 | :--- | :--- | :--- |
-| **Android Phone (`.apk`)** | **[Download Akashvani APK (Latest Release)](https://github.com/25a31a4353/Akashvani/releases/latest/download/Akashvani-debug.apk)** | Direct APK built automatically from `capacitor.config.ts` via [GitHub Actions APK Builder](https://github.com/25a31a4353/Akashvani/actions/workflows/build-android-apk.yml). |
-| **Desktop (Windows / macOS / Linux)** | **Chrome / Edge → Click `Mobile App` button (or address-bar `Install Akashvani`)** | Installs as a standalone desktop app from `manifest.json` when running locally (`http://localhost:3000/`) or over HTTPS deployment. |
-| **iPhone / iPad & Mobile Browser (PWA)** | **Open App URL in Safari/Chrome → Share / Menu (`⋮`) → `Add to Home Screen` / `Install app`** | Works without Play Store/App Store, supports offline cached alerts/maps, offline SOS queuing, and live GPS alerts. |
+| **Android Phone (Direct `.apk`)** | **[Download Akashvani-debug.apk (Latest Release)](https://github.com/25a31a4353/Akashvani/releases/latest/download/Akashvani-debug.apk)** | Verified Capacitor `7.4.4` Android APK (~9.8 MB, `in.akashvani.resq`) auto-published to [Release `apk-latest`](https://github.com/25a31a4353/Akashvani/releases/tag/apk-latest) via [GitHub Actions APK Builder](https://github.com/25a31a4353/Akashvani/actions/workflows/build-android-apk.yml). |
+| **Desktop (Windows / macOS / Linux)** | **Chrome / Edge → Click `Mobile App` button in top bar (or address-bar `Install Akashvani`)** | Installs as a standalone desktop window directly from [manifest.json](client/public/manifest.json) when running locally (`http://localhost:3000/`) or over HTTPS deployment. |
+| **iPhone / iPad & Android Browser (PWA)** | **Open App URL in Safari / Chrome → Share / Menu (`⋮`) → `Add to Home Screen` / `Install app`** | Works without app stores; caches app shell, viewed Esri/OSM map tiles (up to 350 tiles), last daily Top-20 alerts, visited location contexts, and queued SOS dispatches offline. |
 
 ## Primary Demonstration Cases
 
@@ -53,71 +53,82 @@ The platform maintains a unified search, GeoBoundaries/SDM district, Open-Meteo/
 
 ## Workspaces & Capabilities
 
-| Workspace | What it provides |
-| :--- | :--- |
-| **Decision Map (PS191)** | Real MapLibre satellite GIS with Esri World Imagery, administrative ADM2 boundaries, physical hazard footprints, Census 2011 habitations, safe facilities, OSRM evacuation routes, and compact data provenance. |
-| **Hazard & Red-Zone Engine** | Deterministic multi-hazard evaluation identifying Primary Hazard Driver, Causal Reasoning, Secondary Hazards, and Authoritative Verified Triggers. |
-| **Carrying Capacity** | Strict capacity semantics: displays verified capacity when known, displays `Capacity: Unavailable` when absent; rejects fake occupancy estimates. |
-| **Notification (Live Alerts & GPS)** | Daily IST Top 20 High Alerts across India (IMD Mausam + official CWC/ISRO/GSI/Open-Meteo baselines) with place details, reason & evacuation plan; one click syncs the entire dashboard, plus **Live GPS Location Alerts** covering weather, terrain vulnerability, and offline SOS queueing. |
-| **Relocation Planning** | Proximity-aware candidate screening: `EMERGENCY_SHELTER` > `RELIEF_CENTRE` > `SCHOOL_EVACUATION_SUPPORT`. Hospitals excluded from mass evacuation. |
-| **Multilingual & Offline Support** | Full UI localization in **English, हिन्दी (Hindi), and తెలుగు (Telugu)** plus Service Worker offline caching (`sw.js`) and Capacitor Android build configuration (`capacitor.config.ts`). |
-| **Data Provenance** | Clear 7-tier classification: `OFFICIAL`, `OBSERVED`, `LIVE_API`, `MODELLED`, `DERIVED`, `FIXTURE`, `UNAVAILABLE`. |
+All UI panels, maps, notifications, AI explanations, and PDF exports bind to one canonical backend object (`computeCanonicalDecision()` in `server/diva/decision/pipeline.ts`), and support full location-reactive switching as well as **3-language localization (`EN` / `हिन्दी` / `తెలుగు`)**.
+
+| Workspace | Group | What it provides |
+| :--- | :--- | :--- |
+| **Dashboard (`Overview`)** | Start here | Synchronized canonical KPIs, 7-day modelled weather forecast, terrain & hydrology context, synced notification banner, and executive location summary. |
+| **Map** | Start here | Interactive MapLibre GL satellite/muted GIS with Esri World Imagery, ADM2 boundaries, hazard footprints, Census 2011 habitations, OSM facilities, OSRM road evacuation routes, and 13 layer toggles. |
+| **Risk assessment** | Start here | Deterministic multi-hazard evaluation (`FLOOD`, `LANDSLIDE`, `CYCLONE`, `SEISMIC`, `RIVERBANK_EROSION`, `EXTREME_RAINFALL`, `DROUGHT`, `HEATWAVE`) with causal triggers & BIS/CWC/ISRO/GSI provenance. |
+| **Site capacity** | Start here | Strict carrying-capacity vetting (`EMERGENCY_SHELTER` > `RELIEF_CENTRE` > `SCHOOL_EVACUATION_SUPPORT`; hospitals excluded from mass evacuation; displays `Capacity: Unavailable` when unverified). |
+| **Notification (`Live Alerts & GPS`)** | Start here | Daily IST **Top 20 High Alerts Across India** (IMD Mausam + official baselines) with place details, reason & evacuation plan; one click syncs the entire Dashboard, plus **Live GPS Location Alerts** covering current weather, terrain vulnerability (`/20`), and hazard status. |
+| **Relocation** | More workspaces | Origin-to-shelter `SAFE` / `CONDITIONAL` / `UNSAFE` vetting (allowing elevated conditional shelters in macro-RED zones) and verified OSRM driving corridors. |
+| **Dataset Lab / Historical Replay / What-if / Case studies** | More workspaces | Upload GeoJSON/CSV/XLSX/Shapefile datasets (`PRE_EVENT` vs `GROUND_TRUTH`), IoU/Precision/Recall/F1 validation, stress sliders (rainfall, population, shelter, blocked routes, temp delta), and benchmark comparisons. |
+| **Reports** | More workspaces | Generates and archives **8-page Selected-Location Decision PDFs** (`selectedLocationReport.ts`) plus historical validation PDFs (`historicalReport.ts`). |
+| **Header Utilities (`SOS`, `Dispatches`, `ResQ AI`, `Mobile App`)** | Global | GPS SOS modal with offline dispatch queueing, Responder Dispatch Drawer, grounded read-only AI explanations (deterministic offline fallback), and 1-click PWA install. |
 
 ## Technical architecture
 
 Akashvani is a full-stack TypeScript application using React 19 and Vite on the client, Express and tRPC 11 on the server, Drizzle ORM with MySQL/TiDB-compatible persistence, and MapLibre GL for interactive GIS rendering. Shared TypeScript contracts under `shared/` keep location, assessment, historical, and API vocabulary consistent between client and server.
 
 ```text
-client/                 React pages, dashboard, GIS workspace, Dataset Lab, reports, and UI components
-  src/pages/Home.tsx    Main dashboard and workspace orchestration
-  src/components/diva/  Map, location search, Assam panels, historical lab, reports, and decision panels
-server/                 Express/tRPC procedures and domain services
-  routers.ts            Typed API router composition
-  diva/                 Analysis, India context, environment, history, narratives, reports, and map data
-drizzle/                Database schema, relations, and migration metadata
-shared/                 Cross-layer TypeScript contracts and domain types
-scripts/                Browser-level verification and diagnostic scripts
+.github/workflows/      CI pipeline (build-android-apk.yml -> compiles & releases Akashvani-debug.apk)
+capacitor.config.ts     Capacitor Android app configuration (appId: in.akashvani.resq, appName: Akashvani)
+client/                 React 19 UI, MapLibre GIS workspace, Notifications, Offline cache & PWA shell
+  public/               manifest.json, sw.js (offline Service Worker), and resq-logo.png
+  src/lib/offlineCache.ts Persistent localStorage snapshots & offline SOS queue
+  src/pages/Home.tsx    Main dashboard, workspace orchestration, install prompt & GPS alert sync
+  src/contexts/         LanguageContext + uiTranslations.ts (EN / हिन्दी / తెలుగు)
+  src/components/diva/  Map, NotificationsWorkspace, Decision panels, Weather, SOS, AI Assistant & Lab
+server/                 Express/tRPC 11 procedures, storage & deterministic engines
+  routers.ts            Typed tRPC API (diva.india.*, diva.notifications.*, diva.hazards.*, diva.sos.*, etc.)
+  diva/decision/        Canonical V2 pipeline (hazardEngineV2, exposureEngine, vulnerabilityEngine, capacityEngine, safeHavenEngine, routingEngine, priorityEngine)
+  diva/notifications.ts Daily IST Top-20 alert scheduler (IMD + Open-Meteo) & live-GPS alert generator
+  diva/hazards/data/    Authoritative district, habitation, CWC, ISRO landslide, IBTrACS, BIS seismic & corridor baselines
+drizzle/                MySQL / TiDB schema and migrations (with in-memory dev store fallback in server/db.ts)
+shared/                 Cross-layer TypeScript contracts, 7-tier sourceRegistry.ts & notification schemas
+docs/                   Acceptance audits, 13-state matrix, Case A–D validation & provenance reports
+ResQ_Inputs_DataSources_APIKeys.pdf   10-page Inputs, APIs, Speech Script & Jury Viva Reference PDF
+ResQ_College_Project_Presentation.pdf Academic SIH 2026 PS191 project presentation
 ```
 
 ### Persistence and storage
 
-Structured records such as assessment areas, report metadata, source-artifact metadata, parsed geometry, and historical case-study state are persisted through the database layer. File bytes are handled through object storage references rather than database BLOB columns. Environment secrets are injected by the hosting environment and must not be committed to the repository.
+Structured records such as assessment areas, report metadata, source-artifact metadata, parsed geometry, historical case studies, and SOS dispatches use Drizzle ORM when `DATABASE_URL` is set, and fall back seamlessly to an in-memory development store (`server/db.ts`) when unconfigured. File bytes (uploaded artifacts & generated PDFs) upload to S3 via Forge when configured or save locally under `./uploads` (`/local-storage/...` in `server/storage.ts`). Environment secrets must never be committed to the repository.
 
 ### Authentication and API conventions
 
-The application template includes Manus OAuth integration. Authentication state is resolved by the server context, protected procedures receive the authenticated user, and frontend data access uses typed tRPC hooks under `/api/trpc`. Do not add client-side cookie handling or commit local environment files.
+Authentication state is resolved by Express session/OAuth context (`OAUTH_SERVER_URL`), while core analytical/notification routes run as typed `publicProcedure` endpoints under `/api/trpc`. All external geospatial, weather, IMD, geocoding, facility, and routing feeds operate **keyless over public HTTPS endpoints** with explicit timeouts and caches. Do not commit `.env` or local credentials.
 
 ## Local development
 
 ### Requirements
 
-Install Node.js 22 or a compatible current Node.js release, pnpm, and access to the configured database and hosting environment variables. The repository uses pnpm as its package manager.
+Install Node.js 22 (with `npm` or `pnpm`). `DATABASE_URL`, `OPENAI_API_KEY`, and Forge keys are optional — all core GIS, hazard, notification, PDF export, and deterministic AI features run out of the box on localhost.
 
 ### Install and run
 
 ```bash
-pnpm install
-pnpm dev
+npm install   # or pnpm install
+npm run dev   # starts Express + Vite server (default http://localhost:3000/)
 ```
-
-The development server starts the Vite/Express application using the port supplied by the runtime environment. Do not hardcode a production port.
 
 ### Validation commands
 
 ```bash
-pnpm check   # TypeScript validation
-pnpm test    # Vitest unit and integration suite
-pnpm build   # Production client and server build
-pnpm start   # Start the generated production server
+npm run check   # TypeScript validation (tsc --noEmit)
+npm test        # Full Vitest test suite
+npm run build   # Production Vite + esbuild bundle (dist/public + dist/index.js)
+npm start       # Start the generated production server
 ```
-
-Database schema generation and migration are project-managed. When database changes are required, update `drizzle/schema.ts`, generate the migration, review it, and apply it through the project’s managed database workflow rather than issuing destructive ad hoc SQL.
 
 ## Environment configuration
 
-The managed environment provides the application’s database, authentication, storage, and built-in API configuration. Common variables include `DATABASE_URL`, `JWT_SECRET`, `VITE_APP_ID`, `OAUTH_SERVER_URL`, `VITE_OAUTH_PORTAL_URL`, `OWNER_OPEN_ID`, `OWNER_NAME`, `BUILT_IN_FORGE_API_URL`, `BUILT_IN_FORGE_API_KEY`, `VITE_FRONTEND_FORGE_API_URL`, and `VITE_FRONTEND_FORGE_API_KEY`. Optional map configuration may use `VITE_MAP_TILE_URL` for an approved imagery provider.
+Core weather, warning, geology, geocoding, facility, and routing APIs require **no API keys**. Optional environment variables (documented in `.env.example` and `ResQ_Inputs_DataSources_APIKeys.pdf`) include:
+- **Runtime & Map**: `PORT`, `NODE_ENV`, `ALLOWED_ORIGIN`, `VITE_TRPC_URL`, `VITE_APP_TITLE`, `VITE_MAP_TILE_URL`, `VITE_MAP_LABEL_URL`
+- **Optional AI / Storage / DB / Auth**: `OPENAI_API_KEY` (or `BUILT_IN_FORGE_API_KEY` + `BUILT_IN_FORGE_API_URL`), `DATABASE_URL`, `JWT_SECRET`, `OAUTH_SERVER_URL`, `VITE_APP_ID`, `OWNER_OPEN_ID`
 
-Do not commit `.env`, `.env.local`, provider tokens, database credentials, OAuth secrets, or object-storage credentials. Use the hosting project’s secret-management flow for both development and production values.
+Do not commit `.env`, `.env.local`, provider tokens, database credentials, or OAuth secrets.
 
 ## Testing status
 
@@ -137,9 +148,7 @@ The Dataset Lab and historical replay implementation supports uploaded source da
 
 ## Demonstration routes and workflows
 
-The main route opens the India-wide dashboard with Assam selected as the current test case. The search field accepts Indian states, districts, cities, and localities. The map workspace exposes the interactive GIS controls, while the dashboard, risk assessment, site capacity, relocation, Dataset Lab, historical replay, analyst review, and Reports workspaces preserve the broader DIVA workflow.
-
-For a fast smoke test, open the dashboard, confirm the Assam location context and live weather cards, switch to **Map**, open **Layers**, toggle a hazard or nationwide layer, use the search field to select another Indian location, and verify that the map framing and decision context update. Reports generated by the application are available through the Reports workspace when the corresponding workflow has produced a persisted record.
+The main route opens the India-wide dashboard (`/`). Use the top search bar or 13-state bar to switch to any Indian state, district, or habitation, inspect **Map** layers, **Risk assessment**, **Site capacity**, or **Relocation**, switch languages (`EN` / `हिन्दी` / `తెలుగు`), or open **Notification** to inspect the Top 20 High Alerts across India, trigger **Enable Live GPS Alerts** for your current location, sync any alert directly to the full dashboard, test the **SOS** dispatch modal (with offline queueing), or download an **8-page Selected-Location PDF** from **Reports** / Dashboard.
 
 ## Responsible use
 
@@ -161,7 +170,13 @@ This project declares the MIT license in `package.json`. Review organizational, 
 [8]: https://open-meteo.com/en/docs/air-quality-api "Open-Meteo air-quality API"
 [9]: https://nominatim.openstreetmap.org/ "Nominatim"
 [10]: https://overpass-api.de/ "Overpass API"
-[11]: https://des.assam.gov.in/information-services/state-profile-of-assam "Directorate of Economics and Statistics, Assam state profile"
-[12]: https://assam.gov.in/about-us/393 "Government of Assam State Portal"
-[13]: https://asdma.assam.gov.in/documents/reports-0 "Assam State Disaster Management Authority reports"
-[14]: https://waterresources.assam.gov.in/portlets/flood-erosion-problems "Assam Water Resources Department flood and erosion context"
+[11]: https://mausam.imd.gov.in/ "India Meteorological Department (IMD Mausam)"
+[12]: https://project-osrm.org/ "OSRM Open Source Routing Machine"
+[13]: https://bhuvan.nrsc.gov.in/ "ISRO / NRSC Bhuvan"
+[14]: https://livingatlas.esri.in/ "GSI / Esri Living Atlas India"
+[15]: https://www.ncei.noaa.gov/products/international-best-track-archive "NOAA IBTrACS"
+[16]: https://www.services.bis.gov.in/ "Bureau of Indian Standards (BIS IS 1893:2016)"
+[17]: https://des.assam.gov.in/information-services/state-profile-of-assam "Directorate of Economics and Statistics, Assam state profile"
+[18]: https://assam.gov.in/about-us/393 "Government of Assam State Portal"
+[19]: https://asdma.assam.gov.in/documents/reports-0 "Assam State Disaster Management Authority reports"
+[20]: https://waterresources.assam.gov.in/portlets/flood-erosion-problems "Assam Water Resources Department flood and erosion context"
