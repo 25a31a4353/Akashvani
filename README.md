@@ -24,7 +24,17 @@ VERIFIED ROAD ROUTE (OSRM Road Network)
 EXPLAINABLE RELOCATION DECISION & REASON CODES
 ```
 
-> **Important:** Akashvani / ResQ is a decision-support demonstration and analytical platform. All risk scores, rankings, and priority formulas are deterministic and traceable to authoritative inputs (CWC floodplains, ISRO landslide atlas, IMD storm tracks, BIS IS 1893:2016 seismic zoning, GSI Bhukosh geology). No machine-learning or LLM outputs can alter deterministic risk calculations. See [`docs/RESQ_POST_IMPLEMENTATION_ACCEPTANCE_AUDIT.md`](docs/RESQ_POST_IMPLEMENTATION_ACCEPTANCE_AUDIT.md) for current empirical limitations.
+> **Important:** Akashvani / ResQ is a decision-support demonstration and analytical platform. All risk scores, rankings, and priority formulas are deterministic and traceable to authoritative inputs (CWC floodplains, ISRO landslide atlas, IMD storm tracks, BIS IS 1893:2016 seismic zoning, GSI Bhukosh geology). No machine-learning or LLM outputs can alter deterministic risk calculations. See [`docs/RESQ_POST_IMPLEMENTATION_ACCEPTANCE_AUDIT.md`](docs/RESQ_POST_IMPLEMENTATION_ACCEPTANCE_AUDIT.md) for current empirical limitations and [`ResQ_Inputs_DataSources_APIKeys.pdf`](ResQ_Inputs_DataSources_APIKeys.pdf) for the complete inputs, APIs, speech script, and viva reference.
+
+## Download App (Mobile Phone & Desktop)
+
+Akashvani can be installed directly on **Android**, **iPhone/iPad**, and **Windows/macOS/Linux Desktop** using the official **Akashvani** app name and logo (`resq-logo.png`), with built-in offline caching (`client/public/sw.js`) and live GPS weather, vulnerability, and evacuation alerts:
+
+| Platform | Direct Download / Install Link | Notes |
+| :--- | :--- | :--- |
+| **Android Phone (`.apk`)** | **[Download Akashvani APK (Latest Release)](https://github.com/25a31a4353/Akashvani/releases/latest/download/Akashvani-debug.apk)** | Direct APK built automatically from `capacitor.config.ts` via [GitHub Actions APK Builder](https://github.com/25a31a4353/Akashvani/actions/workflows/build-android-apk.yml). |
+| **Desktop (Windows / macOS / Linux)** | **Chrome / Edge → Click `Mobile App` button (or address-bar `Install Akashvani`)** | Installs as a standalone desktop app from `manifest.json` when running locally (`http://localhost:3000/`) or over HTTPS deployment. |
+| **iPhone / iPad & Mobile Browser (PWA)** | **Open App URL in Safari/Chrome → Share / Menu (`⋮`) → `Add to Home Screen` / `Install app`** | Works without Play Store/App Store, supports offline cached alerts/maps, offline SOS queuing, and live GPS alerts. |
 
 ## Primary Demonstration Cases
 
@@ -33,13 +43,13 @@ EXPLAINABLE RELOCATION DECISION & REASON CODES
 | **Case A** | **Dibrugarh, Assam** | **Flood + Seismic** | Brahmaputra riverine corridor footprint, `Rohmoria Miripathar` Census 2011 origin, Zone V regulatory baseline, elevated `CONDITIONAL` shelter (`Dikom Multi-Purpose Relief Shelter`), live OSRM road route (**7.2 km, ~18 min**; `23.6 km` city-center fallback in `verifiedRoadCorridors.ts`). |
 | **Case B** | **Wayanad, Kerala** | **Landslide** | ISRO Landslide Atlas Rank #13/147, `Chooralmala Hamlet` vulnerable origin, `Wayanad District Collectorate (Relief Centre)` (`CONDITIONAL`), live OSRM road route (**19.5 km, ~34 min**). |
 | **Case C** | **Puri, Odisha** | **Cyclone / Coastal** | IMD/IBTrACS Cyclone Fani (2019) coastal storm-track proximity, `Pentakata Fishermen Village` origin, `Puri Cyclone Shelter (official)` (`CONDITIONAL`), live OSRM road route (**3.2 km, ~3 min**; legacy candidate summary lists `3.9 km`). |
-| **Case D** | **Jodhpur, Rajasthan** | **Low / Baseline** | Genuine GREEN classification (`20/100`, `DROUGHT` baseline at `Mandore Arid Cluster`), relocation not required, 0 evacuation routes, 0 unnecessary shelter destinations. *(Note: legacy sidebar card displays mismatched `FLOOD` text in current build — tracked in [`docs/RESQ_REMAINING_GAPS.md`](docs/RESQ_REMAINING_GAPS.md)).* |
+| **Case D** | **Jodhpur, Rajasthan** | **Low / Baseline** | Genuine GREEN classification (`20/100`, `DROUGHT` baseline at `Mandore Arid Cluster`), relocation not required, 0 evacuation routes, 0 unnecessary shelter destinations, synchronized across canonical UI panels (`FLOOD` legacy leakage fixed in P0 Fix 2). |
 
 ## 13 Target States
 The platform maintains a unified search, GeoBoundaries/SDM district, Open-Meteo/IMD, GSI Bhukosh, and OSM/OSRM pipeline across 13 target Indian states:
 **Assam (AS), Andhra Pradesh (AP), Maharashtra (MH), Karnataka (KA), Bihar (BR), Jharkhand (JH), Mizoram (MZ), Odisha (OD), Chhattisgarh (CT), Uttar Pradesh (UP), Rajasthan (RJ), Tamil Nadu (TN), and Kerala (KL)**.
 
-**Current Operational Status & Provenance Caveats:** Every state provides partial operational or reference coverage rather than full field-audited readiness. Specifically, OSM facilities currently lack audited shelter capacities (`availableCapacity: null` / `CAPACITY_UNAVAILABLE` across all 13 states), CWC river gauge water levels remain static (`null`) pending live WRIS telemetry, Locality canonical exposure currently reports `UNAVAILABLE` (`exposedHabitationsCount: 0`) due to a missing `hazardClassification` parameter in `exposureEngine.ts`, Kendrapara (`OD`) returns 0 facilities within 35 km, and Aizawl (`MZ`) currently resolves no eligible non-hazardous shelter (`ROAD_ROUTING_UNAVAILABLE`). See [`docs/RESQ_13_STATE_COVERAGE_MATRIX.md`](docs/RESQ_13_STATE_COVERAGE_MATRIX.md) for the state-by-state inventory.
+**Current Operational Status & Provenance Caveats:** Every state provides partial operational or reference coverage rather than full field-audited readiness. Specifically, OSM facilities currently lack audited shelter capacities (`availableCapacity: null` / `CAPACITY_UNAVAILABLE` across all 13 states), CWC river gauge water levels remain static (`null`) pending live WRIS telemetry, Kendrapara (`OD`) returns 0 facilities within 35 km, and Aizawl (`MZ`) currently resolves no eligible non-hazardous shelter (`ROAD_ROUTING_UNAVAILABLE`). See [`docs/RESQ_13_STATE_COVERAGE_MATRIX.md`](docs/RESQ_13_STATE_COVERAGE_MATRIX.md) for the state-by-state inventory.
 
 ## Workspaces & Capabilities
 
@@ -48,7 +58,9 @@ The platform maintains a unified search, GeoBoundaries/SDM district, Open-Meteo/
 | **Decision Map (PS191)** | Real MapLibre satellite GIS with Esri World Imagery, administrative ADM2 boundaries, physical hazard footprints, Census 2011 habitations, safe facilities, OSRM evacuation routes, and compact data provenance. |
 | **Hazard & Red-Zone Engine** | Deterministic multi-hazard evaluation identifying Primary Hazard Driver, Causal Reasoning, Secondary Hazards, and Authoritative Verified Triggers. |
 | **Carrying Capacity** | Strict capacity semantics: displays verified capacity when known, displays `Capacity: Unavailable` when absent; rejects fake occupancy estimates. |
+| **Notification (Live Alerts & GPS)** | Daily IST Top 20 High Alerts across India (IMD Mausam + official CWC/ISRO/GSI/Open-Meteo baselines) with place details, reason & evacuation plan; one click syncs the entire dashboard, plus **Live GPS Location Alerts** covering weather, terrain vulnerability, and offline SOS queueing. |
 | **Relocation Planning** | Proximity-aware candidate screening: `EMERGENCY_SHELTER` > `RELIEF_CENTRE` > `SCHOOL_EVACUATION_SUPPORT`. Hospitals excluded from mass evacuation. |
+| **Multilingual & Offline Support** | Full UI localization in **English, हिन्दी (Hindi), and తెలుగు (Telugu)** plus Service Worker offline caching (`sw.js`) and Capacitor Android build configuration (`capacitor.config.ts`). |
 | **Data Provenance** | Clear 7-tier classification: `OFFICIAL`, `OBSERVED`, `LIVE_API`, `MODELLED`, `DERIVED`, `FIXTURE`, `UNAVAILABLE`. |
 
 ## Technical architecture
@@ -109,7 +121,7 @@ Do not commit `.env`, `.env.local`, provider tokens, database credentials, OAuth
 
 ## Testing status
 
-The current validated repository includes unit, integration, DOM, live-API, and Chromium MapLibre verification covering the canonical V2 decision pipeline, safe-haven `CONDITIONAL` separation, multi-state coverage, spatial map invariants, Dataset Lab parsing/replay, historical reports, and UI workspaces. Post-audit verification recorded **41 Vitest files and 313 passing tests** (**39 offline files / 291 tests** passing offline plus **2 live validation files / 22 tests** passing with live OSM/OSRM/Nominatim network access), a passing TypeScript check (`tsc --noEmit`), a passing production client/server build, and live Playwright Chromium screenshot verification of Cases A–D (`docs/audit_screenshots/`).
+The current validated repository includes unit, integration, DOM, live-API, and Chromium MapLibre verification covering the canonical V2 decision pipeline, locality-level hazard exposure (`exposureEngine.test.ts`), canonical UI synchronization, daily Top 20 & live GPS alerts (`notifications.test.ts`), offline cache & SOS queue (`offlineCache.test.ts`), 3-language UI rendering (`languageSwitching.test.ts`), safe-haven `CONDITIONAL` separation, multi-state coverage, spatial map invariants, Dataset Lab parsing/replay, and historical reports. Offline suite verification recorded **45 offline/hybrid Vitest files and 321 passing tests**, a passing TypeScript check (`tsc --noEmit`), and a passing production Vite/esbuild build (`dist/public` + `dist/index.js`). Live OSRM-dependent test suites (`spatialMapAccuracy.test.ts` and `decisionValidation.test.ts`) depend on external public OSRM reachability (with 3 route-availability assertions sensitive to upstream OSRM timeouts during live runs).
 
 The internal decision validation benchmark (`decisionValidation.test.ts` and `v3Validation.test.ts`) achieves `10/10` calibration and `10/10` holdout hazard/tier agreement (`RED` precision `0.71`, recall `1.0`, F1 `0.83` on the internal 10-case benchmark). Because those cohorts are curated internal reference cases rather than external ground-truth survey datasets, they verify deterministic rule consistency and do not claim `99%`–`100%` real-world field accuracy. The map regression checks that the MapLibre canvas renders live Esri/OSM tiles without invalid zoom requests and clears stale location state across switches.
 

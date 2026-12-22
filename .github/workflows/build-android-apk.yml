@@ -8,6 +8,8 @@ on:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -66,3 +68,15 @@ jobs:
           name: Akashvani-Android-APK
           path: Akashvani-debug.apk
           retention-days: 30
+
+      - name: Publish latest 1-click APK download release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release upload apk-latest Akashvani-debug.apk --clobber
+          else
+            gh release create apk-latest Akashvani-debug.apk \
+              --title "Akashvani Android App (Latest APK)" \
+              --notes "Automated debug APK build of Akashvani (appId: in.akashvani.resq) with offline PWA caching and live GPS weather & vulnerability alerts."
+          fi
