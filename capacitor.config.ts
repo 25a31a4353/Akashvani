@@ -2,7 +2,6 @@ const config = {
   appId: "in.akashvani.resq",
   appName: "Akashvani",
   webDir: "dist/public",
-  bundledWebRuntime: false,
   server: {
     androidScheme: "https",
   },
