@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { queueOfflineSosDispatch } from "@/lib/offlineCache";
 import { Button } from "@/components/ui/button";
 import {
   AlertTriangle,
@@ -159,9 +160,18 @@ export function SosModal({
     playLocalConfirmationBeep();
     setBeepPlayed(true);
 
-    // 2. Check network connectivity
+    // 2. Check network connectivity — queue offline instead of losing SOS
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setStatus("FAILED");
+      const queued = queueOfflineSosDispatch({
+        category,
+        latitude: currentLat ?? null,
+        longitude: currentLon ?? null,
+        locationSource: locationSourceLabel,
+        isSimulated: false,
+        notes: notes.trim() || undefined,
+      });
+      setActiveSosId(queued.localId);
+      setStatus("SENT");
       return;
     }
 
@@ -178,8 +188,17 @@ export function SosModal({
       setActiveSosId(res.id);
       setStatus("SENT");
     } catch (err) {
-      console.error("[ResQ SOS] Dispatch transmission failed:", err);
-      setStatus("FAILED");
+      console.error("[ResQ SOS] Dispatch transmission failed, queuing offline:", err);
+      const queued = queueOfflineSosDispatch({
+        category,
+        latitude: currentLat ?? null,
+        longitude: currentLon ?? null,
+        locationSource: locationSourceLabel,
+        isSimulated: false,
+        notes: notes.trim() || undefined,
+      });
+      setActiveSosId(queued.localId);
+      setStatus("SENT");
     }
   };
 

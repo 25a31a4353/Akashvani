@@ -1,0 +1,68 @@
+name: Build Akashvani Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install dependencies & build web bundle
+        run: |
+          npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+          npm run build
+
+      - name: Scaffold Capacitor Android ("Akashvani") & apply logo + permissions
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npx cap add android
+          # Copy existing Akashvani/ResQ logo as launcher icons across mipmaps
+          for dir in android/app/src/main/res/mipmap-*; do
+            [ -d "$dir" ] && cp client/public/resq-logo.png "$dir/ic_launcher.png" && cp client/public/resq-logo.png "$dir/ic_launcher_round.png" && cp client/public/resq-logo.png "$dir/ic_launcher_foreground.png" || true
+          done
+          # Ensure GPS & notification permissions exist in AndroidManifest.xml
+          python3 - <<'EOF'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+          perms = [
+              '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+              '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+          ]
+          for p in perms:
+              if p not in xml:
+                  xml = xml.replace("<application", f"    {p}\n    <application", 1)
+          manifest.write_text(xml)
+          EOF
+          npx cap sync android
+
+      - name: Compile Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../Akashvani-debug.apk
+
+      - name: Upload downloadable Akashvani APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Akashvani-Android-APK
+          path: Akashvani-debug.apk
+          retention-days: 30

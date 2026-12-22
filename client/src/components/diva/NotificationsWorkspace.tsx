@@ -3,6 +3,7 @@ import type { IndiaLocation } from "@shared/india";
 import type {
   DailyAlertFeedSnapshot,
   IndiaHighAlertNotification,
+  LiveCoordinatesAlertResponse,
 } from "@shared/notifications";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,9 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  CloudRain,
   Compass,
+  Crosshair,
   Loader2,
   MapPin,
   Navigation,
@@ -24,8 +27,9 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  Smartphone,
   Sparkles,
-  Users,
+  WifiOff,
 } from "lucide-react";
 
 export function NotificationsWorkspace({
@@ -33,20 +37,34 @@ export function NotificationsWorkspace({
   isLoading,
   isRefreshing,
   isGenerating,
+  isCheckingLiveLocation,
+  isOnline = true,
+  canInstallApp = false,
+  liveLocationAlert,
+  liveLocationError,
   activeLocation,
   latestGeneratedAlert,
   onRefreshFeed,
   onGenerateCurrentLocationAlert,
+  onCheckLiveLocation,
+  onInstallApp,
   onSelectNotification,
 }: {
   feed?: DailyAlertFeedSnapshot;
   isLoading?: boolean;
   isRefreshing?: boolean;
   isGenerating?: boolean;
+  isCheckingLiveLocation?: boolean;
+  isOnline?: boolean;
+  canInstallApp?: boolean;
+  liveLocationAlert?: LiveCoordinatesAlertResponse | null;
+  liveLocationError?: string | null;
   activeLocation: IndiaLocation;
   latestGeneratedAlert?: IndiaHighAlertNotification | null;
   onRefreshFeed: () => void;
   onGenerateCurrentLocationAlert: () => void;
+  onCheckLiveLocation?: () => void;
+  onInstallApp?: () => void;
   onSelectNotification: (
     alert: IndiaHighAlertNotification,
     targetWorkspace?: "dashboard" | "relocation" | "map"
@@ -111,12 +129,42 @@ export function NotificationsWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onCheckLiveLocation && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={onCheckLiveLocation}
+                disabled={isCheckingLiveLocation || !isOnline}
+                data-testid="enable-live-gps-alerts-btn"
+                className="h-9 rounded-xl bg-[#0f766e] text-xs font-semibold text-white hover:bg-[#115e59]"
+              >
+                {isCheckingLiveLocation ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Crosshair className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                {tr("Enable Live GPS Alerts")}
+              </Button>
+            )}
+            {onInstallApp && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onInstallApp}
+                data-testid="install-akashvani-btn"
+                className="h-9 rounded-xl border-[#1d788d] bg-[#edf6f8] text-xs font-semibold text-[#15384f] hover:bg-[#dfeff2]"
+              >
+                <Smartphone className="mr-1.5 h-3.5 w-3.5 text-[#1d788d]" />
+                {canInstallApp ? tr("Install Akashvani App") : tr("Get Mobile App")}
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onRefreshFeed}
-              disabled={isRefreshing || isLoading}
+              disabled={isRefreshing || isLoading || !isOnline}
               data-testid="refresh-daily-alerts-btn"
               className="h-9 rounded-xl border-[#bcd9df] text-xs font-semibold text-[#17627d]"
             >
@@ -127,7 +175,7 @@ export function NotificationsWorkspace({
               type="button"
               size="sm"
               onClick={onGenerateCurrentLocationAlert}
-              disabled={isGenerating}
+              disabled={isGenerating || !isOnline}
               data-testid="generate-location-alert-btn"
               className="h-9 rounded-xl bg-[#173d59] text-xs font-semibold text-white hover:bg-[#0d304a]"
             >
@@ -200,6 +248,134 @@ export function NotificationsWorkspace({
           </div>
         </div>
       </div>
+
+      {/* Offline Status Strip */}
+      {!isOnline && (
+        <div className="flex items-center gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
+          <WifiOff className="h-4 w-4 shrink-0 text-amber-700" />
+          <span>{tr("Offline Mode — Serving Cached Akashvani Telemetry & Daily Alerts")}</span>
+        </div>
+      )}
+
+      {/* Live GPS User Location Alerts (Weather, Vulnerability & Local Evacuation) */}
+      {(liveLocationAlert || liveLocationError) && (
+        <div
+          data-testid="live-gps-location-alert-card"
+          className="rounded-2xl border-2 border-[#0f766e]/40 bg-gradient-to-br from-[#f0fdfa] via-white to-[#eef7f9] p-4 shadow-sm"
+        >
+          {liveLocationError ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9a3412]">
+              <span>{liveLocationError}</span>
+              {onCheckLiveLocation && (
+                <Button type="button" size="sm" variant="outline" onClick={onCheckLiveLocation} className="h-8 text-xs">
+                  {tr("Retry Live GPS")}
+                </Button>
+              )}
+            </div>
+          ) : liveLocationAlert ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded bg-[#0f766e] px-2 py-0.5 text-[9px] font-extrabold uppercase text-white">
+                      <Crosshair className="h-2.5 w-2.5" />
+                      {tr("My Live Location Alert")}
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase",
+                        canonicalTierBadgeClass(liveLocationAlert.alert.hazardTier)
+                      )}
+                    >
+                      {trTier(liveLocationAlert.alert.hazardTier)} · {liveLocationAlert.alert.severityScore}/100 ·{" "}
+                      {trHazard(liveLocationAlert.alert.primaryHazard)}
+                    </span>
+                    {liveLocationAlert.accuracyMeters !== null && (
+                      <span className="text-[10px] font-medium text-[#54727d]">
+                        GPS ±{Math.round(liveLocationAlert.accuracyMeters)}m
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-1 text-base font-bold text-[#15384f]">
+                    {liveLocationAlert.matchedDistrict}, {tr(liveLocationAlert.matchedState)} ({liveLocationAlert.alert.placeDetails.latitude.toFixed(3)}°N, {liveLocationAlert.alert.placeDetails.longitude.toFixed(3)}°E)
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#3b5968]">{liveLocationAlert.alert.reason}</p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => onSelectNotification(liveLocationAlert.alert, "dashboard")}
+                  className="h-8 rounded-lg bg-[#173d59] text-xs font-semibold text-white hover:bg-[#0d304a]"
+                >
+                  {tr("Sync Dashboard to My Location")}
+                  <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                </Button>
+              </div>
+
+              <div className="grid gap-2.5 md:grid-cols-3">
+                <div className="rounded-xl border border-[#cce5e9] bg-white p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#17627d]">
+                    <CloudRain className="mr-1 inline h-3 w-3" />
+                    {tr("Live Weather & Forecast Alerts")}
+                  </p>
+                  <p className="mt-1 text-xs font-bold text-[#15384f]">
+                    {liveLocationAlert.alert.weatherSnapshot?.temperatureC !== null &&
+                    liveLocationAlert.alert.weatherSnapshot?.temperatureC !== undefined
+                      ? `${liveLocationAlert.alert.weatherSnapshot.temperatureC.toFixed(1)}°C`
+                      : tr("Unavailable")}{" "}
+                    ·{" "}
+                    {liveLocationAlert.alert.weatherSnapshot?.precipitationMm !== null &&
+                    liveLocationAlert.alert.weatherSnapshot?.precipitationMm !== undefined
+                      ? `${liveLocationAlert.alert.weatherSnapshot.precipitationMm.toFixed(1)} mm`
+                      : "0 mm"}{" "}
+                    · AQI {liveLocationAlert.alert.weatherSnapshot?.usAqi ?? "—"}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#55707b]">
+                    {liveLocationAlert.alert.weatherSnapshot?.predictedWeatherRisks?.length
+                      ? liveLocationAlert.alert.weatherSnapshot.predictedWeatherRisks.join(" · ")
+                      : liveLocationAlert.alert.weatherSnapshot?.weatherSummary ?? tr("Routine meteorological watch")}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#e3d9f5] bg-white p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#6d28d9]">
+                    {tr("Vulnerability & Terrain")}
+                  </p>
+                  <p className="mt-1 text-xs font-bold text-[#15384f]">
+                    {liveLocationAlert.alert.vulnerabilitySnapshot?.score !== null &&
+                    liveLocationAlert.alert.vulnerabilitySnapshot?.score !== undefined
+                      ? `${liveLocationAlert.alert.vulnerabilitySnapshot.score}/20`
+                      : tr("Unavailable")}{" "}
+                    · {liveLocationAlert.alert.vulnerabilitySnapshot?.slopeDegrees !== null &&
+                    liveLocationAlert.alert.vulnerabilitySnapshot?.slopeDegrees !== undefined
+                      ? `${liveLocationAlert.alert.vulnerabilitySnapshot.slopeDegrees}° ${tr("Slope")}`
+                      : tr("Terrain checked")}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#55707b]">
+                    {liveLocationAlert.alert.vulnerabilitySnapshot?.exposedPopulation !== null &&
+                    liveLocationAlert.alert.vulnerabilitySnapshot?.exposedPopulation !== undefined
+                      ? `${liveLocationAlert.alert.vulnerabilitySnapshot.exposedPopulation.toLocaleString(locale)} ${tr("Exposed")}`
+                      : `${liveLocationAlert.alert.vulnerabilitySnapshot?.exposedHabitationsCount ?? 0} ${tr("Exposed settlements")}`}{" "}
+                    · {liveLocationAlert.alert.vulnerabilitySnapshot?.terrainNote ?? ""}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#cce8dc] bg-white p-3">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#14644d]">
+                    {tr("Evacuation Plan")}
+                  </p>
+                  <p className="mt-1 text-xs font-bold text-[#15384f]">
+                    {liveLocationAlert.alert.evacuationPlan.destinationName ?? tr("Pending DDMA shelter")}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#3c6055]">
+                    {liveLocationAlert.alert.evacuationPlan.routeSummary}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {/* Highlighted Banner when a specific notification was just generated/activated */}
       {latestGeneratedAlert && (
@@ -368,6 +544,20 @@ export function NotificationsWorkspace({
                   <p className="mt-1 text-[11px] leading-relaxed text-[#2c4b5b]">
                     {alert.reason}
                   </p>
+                  {(alert.weatherSnapshot || alert.vulnerabilitySnapshot) && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-[9.5px] font-medium text-[#476472]">
+                      {alert.weatherSnapshot?.temperatureC !== null && alert.weatherSnapshot?.temperatureC !== undefined && (
+                        <span className="rounded bg-white px-1.5 py-0.5 border border-[#dce8ec]">
+                          🌡 {alert.weatherSnapshot.temperatureC.toFixed(1)}°C / {alert.weatherSnapshot.forecastMaxMm ?? 0} mm
+                        </span>
+                      )}
+                      {alert.vulnerabilitySnapshot?.score !== null && alert.vulnerabilitySnapshot?.score !== undefined && (
+                        <span className="rounded bg-white px-1.5 py-0.5 border border-[#dce8ec]">
+                          {tr("Vulnerability")}: {alert.vulnerabilitySnapshot.score}/20
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Small Evacuation Plan Box */}

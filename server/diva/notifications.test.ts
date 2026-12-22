@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  generateNotificationForLiveCoordinates,
   generateNotificationForLocation,
   getDailyHighAlertsFeed,
   getIstDateKey,
@@ -62,5 +63,28 @@ describe("Live Daily High Alerts & Notifications Engine", () => {
         (item) => item.location.id === alert.location.id
       )
     ).toBe(true);
+  });
+
+  it("generates a live GPS alert with weather, vulnerability, and evacuation plan for user coordinates", async () => {
+    const res = await generateNotificationForLiveCoordinates(
+      {
+        latitude: 11.6103,
+        longitude: 76.0825,
+        accuracyMeters: 25,
+      },
+      { skipLiveNetwork: true }
+    );
+
+    expect(res.matchedDistrict).toBe("Wayanad");
+    expect(res.matchedState).toBe("Kerala");
+    expect(res.accuracyMeters).toBe(25);
+    expect(res.notificationHeadline).toContain("Akashvani");
+    expect(res.notificationHeadline).toContain("Wayanad");
+    expect(res.notificationBody).toContain("Vulnerability");
+    expect(res.alert.weatherSnapshot).toBeDefined();
+    expect(res.alert.vulnerabilitySnapshot).toBeDefined();
+    expect(["AVAILABLE", "UNAVAILABLE"]).toContain(res.alert.vulnerabilitySnapshot?.status);
+    expect(res.alert.vulnerabilitySnapshot?.score).toBeGreaterThanOrEqual(0);
+    expect(res.alert.evacuationPlan.actionSummary.length).toBeGreaterThan(10);
   });
 });

@@ -34,6 +34,26 @@ export interface AlertEvacuationPlan {
   steps: string[];
 }
 
+export interface AlertWeatherSnapshot {
+  temperatureC: number | null;
+  precipitationMm: number | null;
+  forecastMaxMm: number | null;
+  windSpeedKph: number | null;
+  usAqi: number | null;
+  weatherSummary: string | null;
+  predictedWeatherRisks: string[];
+}
+
+export interface AlertVulnerabilitySnapshot {
+  status: "AVAILABLE" | "UNAVAILABLE";
+  score: number | null;
+  slopeDegrees: number | null;
+  terrainNote: string | null;
+  exposedHabitationsCount: number;
+  exposedPopulation: number | null;
+  factors: string[];
+}
+
 export interface IndiaHighAlertNotification {
   id: string;
   rank: number;
@@ -46,11 +66,23 @@ export interface IndiaHighAlertNotification {
   sourceTag: AlertSourceTag;
   sourceLabel: string;
   imdWarning: ImdWarningContext | null;
+  weatherSnapshot?: AlertWeatherSnapshot;
+  vulnerabilitySnapshot?: AlertVulnerabilitySnapshot;
   reason: string;
   triggers: string[];
   evacuationPlan: AlertEvacuationPlan;
   generatedAt: string;
   alertDate: string;
+}
+
+export interface LiveCoordinatesAlertResponse {
+  alert: IndiaHighAlertNotification;
+  matchedDistrict: string;
+  matchedState: string;
+  distanceToDistrictKm: number;
+  accuracyMeters: number | null;
+  notificationHeadline: string;
+  notificationBody: string;
 }
 
 export interface DailyAlertFeedSnapshot {

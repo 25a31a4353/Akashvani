@@ -1,8 +1,11 @@
 import type {
   AlertPlaceDetails,
   AlertSourceTag,
+  AlertVulnerabilitySnapshot,
+  AlertWeatherSnapshot,
   DailyAlertFeedSnapshot,
   IndiaHighAlertNotification,
+  LiveCoordinatesAlertResponse,
 } from "../../shared/notifications";
 import type {
   EnvironmentalContext,
@@ -18,7 +21,13 @@ import {
 import { TARGET_STATE_HABITATIONS } from "./hazards/data/habitations";
 import { buildMultiHazardProfile } from "./hazards/engine";
 import { discoverFacilitiesSync } from "./hazards/facilityDiscovery";
-import { fetchAllImdNowcasts } from "./environment";
+import {
+  fetchAllImdNowcasts,
+  getEnvironmentalContext,
+  resolveImdDistrictWarning,
+} from "./environment";
+import { resolveTerrain } from "./multiState";
+import { predictProblemsFromWeather } from "./weatherPredictiveEngine";
 import { evaluateHazardV2 } from "./decision/hazardEngineV2";
 import { evaluateExposure } from "./decision/exposureEngine";
 import { evaluateVulnerability } from "./decision/vulnerabilityEngine";
@@ -405,7 +414,16 @@ function evaluateNotificationForCandidate(
     stateCode: string;
   },
   imdWarning: ImdWarningContext | null,
-  weather: { currentRainfallMm: number | null; forecastMaxMm: number | null; currentTemperatureC: number | null },
+  weather: {
+    currentRainfallMm: number | null;
+    forecastMaxMm: number | null;
+    currentTemperatureC: number | null;
+    windSpeedKph?: number | null;
+    usAqi?: number | null;
+    weatherSummary?: string | null;
+    fullEnv?: EnvironmentalContext | null;
+    terrain?: Awaited<ReturnType<typeof resolveTerrain>> | null;
+  },
   dateKey: string
 ): IndiaHighAlertNotification {
   const { location, district, state, stateCode } = input;
@@ -416,13 +434,15 @@ function evaluateNotificationForCandidate(
     stateCode,
     stateName: state,
     district,
+    slopeDegrees: weather.terrain?.slopeDegrees ?? null,
+    elevationMeters: weather.terrain?.elevationMeters ?? null,
     currentRainfallMm: weather.currentRainfallMm,
     forecastMaxMm: weather.forecastMaxMm,
     currentTemperatureC: weather.currentTemperatureC,
     isCoastalState: COASTAL_STATE_CODES.has(stateCode),
   });
 
-  const env = buildMinimalEnvironment(imdWarning, weather);
+  const env = weather.fullEnv ?? buildMinimalEnvironment(imdWarning, weather);
   const hazard = evaluateHazardV2(profile, env, null);
 
   const hasActiveEvidence =
@@ -438,7 +458,11 @@ function evaluateNotificationForCandidate(
     hasActiveHazardEvidence: hasActiveEvidence,
   });
 
-  const vulnerability = evaluateVulnerability(exposure, null, hazard.compositeHazardScore);
+  const vulnerability = evaluateVulnerability(
+    exposure,
+    weather.terrain ?? null,
+    hazard.compositeHazardScore
+  );
   const originHab = exposure.selectedOriginHabitation;
   const facilities = discoverFacilitiesSync(originHab.latitude, originHab.longitude, 35, stateCode);
   const isGreen = hazard.tier === "GREEN";
@@ -564,6 +588,47 @@ function evaluateNotificationForCandidate(
     populationFormatted: popValue !== null ? popValue.toLocaleString("en-IN") : "Unavailable",
   };
 
+  const predictedWeather = weather.fullEnv
+    ? predictProblemsFromWeather(
+        {
+          temperatureC: weather.fullEnv.temperatureC ?? null,
+          apparentTemperatureC: weather.fullEnv.apparentTemperatureC ?? null,
+          precipitationMm: weather.fullEnv.precipitationMm ?? null,
+          windSpeedKph: weather.fullEnv.windSpeedKph ?? null,
+          windGustKph: weather.fullEnv.windGustKph ?? null,
+          uvIndex: weather.fullEnv.uvIndex ?? null,
+          weatherCode: weather.fullEnv.weatherCode ?? null,
+          usAqi: weather.fullEnv.usAqi ?? null,
+          pm25: weather.fullEnv.pm25 ?? null,
+          forecast: weather.fullEnv.forecast ?? [],
+        },
+        location,
+        weather.terrain ?? undefined
+      )
+    : null;
+
+  const weatherSnapshot: AlertWeatherSnapshot = {
+    temperatureC: weather.currentTemperatureC,
+    precipitationMm: weather.currentRainfallMm,
+    forecastMaxMm: weather.forecastMaxMm,
+    windSpeedKph: weather.windSpeedKph ?? weather.fullEnv?.windSpeedKph ?? null,
+    usAqi: weather.usAqi ?? weather.fullEnv?.usAqi ?? null,
+    weatherSummary: weather.weatherSummary ?? weather.fullEnv?.weatherDescription ?? null,
+    predictedWeatherRisks: (predictedWeather?.predictedProblems ?? []).map(
+      (p) => `${p.severity}: ${p.title}`
+    ),
+  };
+
+  const vulnerabilitySnapshot: AlertVulnerabilitySnapshot = {
+    status: vulnerability.status === "ASSESSED" ? "AVAILABLE" : "UNAVAILABLE",
+    score: vulnerability.vulnerabilityScore,
+    slopeDegrees: weather.terrain?.slopeDegrees ?? null,
+    terrainNote: weather.terrain?.slopeRiskContext ?? weather.terrain?.terrainClass ?? null,
+    exposedHabitationsCount: exposure.exposedHabitationsCount,
+    exposedPopulation: exposure.exposedPopulationEstimate,
+    factors: vulnerability.factors.slice(0, 4).map((f) => `${f.name}: ${f.value}`),
+  };
+
   return {
     id: `ALERT-${dateKey}-${location.id}`,
     rank: 0,
@@ -576,6 +641,8 @@ function evaluateNotificationForCandidate(
     sourceTag,
     sourceLabel,
     imdWarning,
+    weatherSnapshot,
+    vulnerabilitySnapshot,
     reason,
     triggers: hazard.triggers.slice(0, 4),
     evacuationPlan: {
@@ -730,6 +797,150 @@ export async function generateNotificationForLocation(
   }
 
   return generated;
+}
+
+/**
+ * Generates a rich, location-specific alert for the user's live GPS coordinates,
+ * combining weather & AQI forecast, terrain & vulnerability scoring, IMD warnings,
+ * hazard assessment, and safe shelter evacuation steps.
+ */
+export async function generateNotificationForLiveCoordinates(
+  coords: {
+    latitude: number;
+    longitude: number;
+    accuracyMeters?: number | null;
+  },
+  options?: { skipLiveNetwork?: boolean }
+): Promise<LiveCoordinatesAlertResponse> {
+  const { latitude, longitude, accuracyMeters = null } = coords;
+  const dateKey = getIstDateKey();
+
+  // Match nearest authoritative district & optional nearby habitation
+  let nearestDist = ALL_REAL_DISTRICTS[0];
+  let minDistKm = Infinity;
+  for (const d of ALL_REAL_DISTRICTS) {
+    const dist = haversineKm(latitude, longitude, d.latitude, d.longitude);
+    if (dist < minDistKm) {
+      minDistKm = dist;
+      nearestDist = d;
+    }
+  }
+
+  let nearestHab: (typeof TARGET_STATE_HABITATIONS)[number] | null = null;
+  let minHabKm = Infinity;
+  for (const hab of TARGET_STATE_HABITATIONS) {
+    const dist = haversineKm(latitude, longitude, hab.latitude, hab.longitude);
+    if (dist <= 15 && dist < minHabKm) {
+      minHabKm = dist;
+      nearestHab = hab;
+    }
+  }
+
+  const district = nearestHab?.district ?? nearestDist.district;
+  const state = nearestHab?.state ?? nearestDist.state;
+  const stateCode = nearestHab?.stateCode ?? nearestDist.stateCode;
+  const pop =
+    nearestHab?.population ??
+    nearestDist.population ??
+    CENSUS_2011_DISTRICT_POPULATION[district.toLowerCase()] ??
+    null;
+
+  const locationName = nearestHab
+    ? `${nearestHab.name} (Live GPS)`
+    : `${district} — Live GPS Location`;
+
+  const liveLocation: IndiaLocation = {
+    id: `live-gps-${latitude.toFixed(3)}-${longitude.toFixed(3)}`,
+    name: locationName,
+    displayName: `${locationName}, ${district}, ${state}, India`,
+    category: nearestHab ? "Locality" : "District",
+    latitude,
+    longitude,
+    population: pop,
+    populationSource: nearestHab
+      ? nearestHab.source
+      : "Census of India 2011 (Nearest District PCA)",
+    boundingBox: null,
+    boundary: nearestDist.geometry
+      ? {
+          type: "Feature",
+          properties: {
+            id: nearestDist.id,
+            district,
+            state,
+            source: nearestDist.source,
+          },
+          geometry: nearestDist.geometry as { type: string; coordinates: unknown },
+        }
+      : null,
+    address: {
+      state,
+      district,
+      locality: nearestHab?.name,
+    },
+    source: "Device GPS + Akashvani District Screening",
+  };
+
+  const [fullEnv, imd, terrain] = options?.skipLiveNetwork
+    ? [null, null, null]
+    : await Promise.all([
+        getEnvironmentalContext(latitude, longitude, liveLocation).catch(() => null),
+        resolveImdDistrictWarning(district, state).catch(() => null),
+        resolveTerrain(latitude, longitude, stateCode).catch(() => null),
+      ]);
+
+  const dailyRain = (fullEnv?.forecast ?? [])
+    .slice(0, 2)
+    .map((f) => f.precipitationSumMm)
+    .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+
+  const alert = evaluateNotificationForCandidate(
+    { location: liveLocation, district, state, stateCode },
+    imd ?? fullEnv?.imdWarning ?? null,
+    {
+      currentTemperatureC: fullEnv?.temperatureC ?? null,
+      currentRainfallMm: fullEnv?.precipitationMm ?? null,
+      forecastMaxMm: dailyRain.length > 0 ? Math.max(...dailyRain) : null,
+      windSpeedKph: fullEnv?.windSpeedKph ?? null,
+      usAqi: fullEnv?.usAqi ?? null,
+      weatherSummary: fullEnv?.weatherDescription ?? null,
+      fullEnv,
+      terrain,
+    },
+    dateKey
+  );
+
+  alert.rank = 1;
+  alert.generatedAt = new Date().toISOString();
+
+  const tempStr =
+    alert.weatherSnapshot?.temperatureC !== null &&
+    alert.weatherSnapshot?.temperatureC !== undefined
+      ? `${alert.weatherSnapshot.temperatureC.toFixed(1)}°C`
+      : "N/A";
+  const rainStr =
+    alert.weatherSnapshot?.precipitationMm !== null &&
+    alert.weatherSnapshot?.precipitationMm !== undefined
+      ? `${alert.weatherSnapshot.precipitationMm.toFixed(1)} mm rain`
+      : "no live rain reading";
+  const vulnStr =
+    alert.vulnerabilitySnapshot?.score !== null &&
+    alert.vulnerabilitySnapshot?.score !== undefined
+      ? `Vulnerability ${alert.vulnerabilitySnapshot.score}/20`
+      : "Vulnerability pending";
+
+  const notificationHeadline = `Akashvani ${alert.hazardTier} Alert — ${district}, ${state}`;
+  const notificationBody = `${alert.primaryHazard.replace(/_/g, " ")} (${alert.severityScore}/100) · Weather: ${tempStr}, ${rainStr} · ${vulnStr}. ${alert.evacuationPlan.actionSummary}`;
+
+  return {
+    alert,
+    matchedDistrict: district,
+    matchedState: state,
+    distanceToDistrictKm: Number(minDistKm.toFixed(1)),
+    accuracyMeters,
+    notificationHeadline,
+    notificationBody,
+  };
 }
 
 export function startDailyNotificationScheduler(): void {

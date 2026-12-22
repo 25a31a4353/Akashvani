@@ -33,6 +33,7 @@ import { discoverFacilities, discoverFacilitiesSync, fetchRoadRouteWithGeometry 
 import { buildRelocationRecommendation } from "./diva/hazards/relocation";
 import { findRealDistrict, ALL_REAL_DISTRICTS } from "./diva/hazards/data/realDistricts";
 import {
+  generateNotificationForLiveCoordinates,
   generateNotificationForLocation,
   getDailyHighAlertsFeed,
 } from "./diva/notifications";
@@ -124,6 +125,15 @@ export const appRouter = router({
       generateForLocation: publicProcedure
         .input(indiaLocationSchema)
         .mutation(({ input }) => generateNotificationForLocation(input)),
+      forLiveCoordinates: publicProcedure
+        .input(
+          z.object({
+            latitude: z.number().min(5).max(38),
+            longitude: z.number().min(68).max(98),
+            accuracyMeters: z.number().nullable().optional(),
+          })
+        )
+        .mutation(({ input }) => generateNotificationForLiveCoordinates(input)),
     }),
     hazards: router({
       profile: publicProcedure.input(z.object({

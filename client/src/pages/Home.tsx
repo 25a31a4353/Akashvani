@@ -21,9 +21,23 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import type { DecisionNarrative, RiskLevel } from "@shared/diva";
-import type { IndiaHighAlertNotification } from "@shared/notifications";
+import type {
+  IndiaHighAlertNotification,
+  LiveCoordinatesAlertResponse,
+} from "@shared/notifications";
 import { buildIndiaLocationSearch, resolveIndiaLocationFromSearch, resolveIndiaLocationSelection, type IndiaLocation, type IndiaLocationContext } from "@shared/india";
-import { BarChart3, Bell, Bot, Building2, ChevronDown, CircleAlert, CloudRain, Database, Download, FileText, Filter, FlaskConical, History, Layers3, Loader2, MapPin, Menu, MoreHorizontal, PanelRightOpen, Radio, Search, ShieldAlert, SlidersHorizontal, Sparkles, Upload, Users, X } from "lucide-react";
+import {
+  dispatchLiveLocationBrowserNotification,
+  getOfflineSosQueue,
+  loadLiveLocationAlert,
+  loadOfflineAlertsFeed,
+  loadOfflineLocationContext,
+  removeOfflineSosItem,
+  saveLiveLocationAlert,
+  saveOfflineAlertsFeed,
+  saveOfflineLocationContext,
+} from "@/lib/offlineCache";
+import { BarChart3, Bell, Bot, Building2, ChevronDown, CircleAlert, CloudRain, Database, Download, FileText, Filter, FlaskConical, History, Layers3, Loader2, MapPin, Menu, MoreHorizontal, PanelRightOpen, Radio, Search, ShieldAlert, SlidersHorizontal, Smartphone, Sparkles, Upload, Users, WifiOff, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { LanguageSelector } from "@/components/LanguageSelector";
@@ -125,6 +139,12 @@ export default function Home() {
   const [isResponderDrawerOpen, setIsResponderDrawerOpen] = useState(false);
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
   const [latestGeneratedAlert, setLatestGeneratedAlert] = useState<IndiaHighAlertNotification | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
+  const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
+  const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
+  const [liveLocationAlert, setLiveLocationAlert] = useState<LiveCoordinatesAlertResponse | null>(() => loadLiveLocationAlert());
+  const [liveLocationError, setLiveLocationError] = useState<string | null>(null);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
   const artifactInputRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
   const dashboardQuery = trpc.diva.dashboard.useQuery();
@@ -136,10 +156,12 @@ export default function Home() {
     staleTime: 60 * 60 * 1000,
     refetchInterval: 60 * 60 * 1000,
     retry: 1,
+    placeholderData: () => loadOfflineAlertsFeed(),
   });
   const refreshNotifications = trpc.diva.notifications.refresh.useMutation({
     onSuccess: data => {
       utils.diva.notifications.list.setData(undefined, data);
+      saveOfflineAlertsFeed(data);
     },
   });
   const generateLocationNotification = trpc.diva.notifications.generateForLocation.useMutation({
@@ -152,6 +174,15 @@ export default function Home() {
       setWorkspace("dashboard");
     },
   });
+  const checkLiveCoordsAlert = trpc.diva.notifications.forLiveCoordinates.useMutation({
+    onSuccess: async res => {
+      setLiveLocationAlert(res);
+      setLiveLocationError(null);
+      saveLiveLocationAlert(res);
+      await dispatchLiveLocationBrowserNotification(res);
+    },
+  });
+  const flushSosMutation = trpc.diva.sos.create.useMutation();
   const generateNarrative = trpc.diva.generateNarrative.useMutation({ onSuccess: result => setNarrative(result.narrative) });
   const rerunAnalysis = trpc.diva.riskAnalyze.useMutation({ onSuccess: () => assessmentQuery.refetch() });
   const generateReport = trpc.diva.generateReport.useMutation({ onSuccess: result => { utils.diva.reports.invalidate(); window.open(result.url, "_blank", "noopener,noreferrer"); } });
@@ -164,7 +195,132 @@ export default function Home() {
     return { latitude: current?.latitude ?? 11.7138, longitude: current?.longitude ?? 76.1021 };
   }, [allAreas, selectedId]);
   const environmentQuery = trpc.diva.environment.useQuery(selectedCoordinates, { staleTime: 10 * 60 * 1000 });
-  const indiaContextRequest = trpc.diva.india.context.useQuery(indiaLocation, { staleTime: 10 * 60 * 1000, retry: 1, retryDelay: 500 });
+  const indiaContextRequest = trpc.diva.india.context.useQuery(indiaLocation, {
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+    retryDelay: 500,
+    placeholderData: () => loadOfflineLocationContext(indiaLocation.id),
+  });
+
+  // Save latest daily alerts & selected location offline without blocking render
+  useEffect(() => {
+    if (notificationsQuery.data) {
+      saveOfflineAlertsFeed(notificationsQuery.data);
+    }
+  }, [notificationsQuery.data]);
+
+  useEffect(() => {
+    if (indiaContextRequest.data) {
+      saveOfflineLocationContext(indiaContextRequest.data);
+    }
+  }, [indiaContextRequest.data]);
+
+  // Listen to online/offline & mobile PWA install prompt + flush offline SOS queue on reconnect
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleOnline = async () => {
+      setIsOnline(true);
+      const queued = getOfflineSosQueue();
+      for (const item of queued) {
+        try {
+          await flushSosMutation.mutateAsync({
+            category: item.category,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            locationSource: `${item.locationSource} (Synced after offline queue)`,
+            isSimulated: item.isSimulated,
+            notes: item.notes,
+          });
+          removeOfflineSosItem(item.localId);
+        } catch {
+          break;
+        }
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+    };
+  }, []);
+
+  const triggerInstallApp = useCallback(async () => {
+    if (installPromptEvent && typeof installPromptEvent.prompt === "function") {
+      await installPromptEvent.prompt();
+      setInstallPromptEvent(null);
+      return;
+    }
+    setIsInstallGuideOpen(true);
+  }, [installPromptEvent]);
+
+  const checkUserLiveGpsAlerts = useCallback(async (userTriggered = true) => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      if (userTriggered) setLiveLocationError("GPS geolocation is unavailable in this browser.");
+      return;
+    }
+    if (userTriggered && "Notification" in window && Notification.permission === "default") {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // Ignore browser notification permission rejection
+      }
+    }
+    setIsLocatingGps(true);
+    setLiveLocationError(null);
+    navigator.geolocation.getCurrentPosition(
+      async pos => {
+        try {
+          const res = await checkLiveCoordsAlert.mutateAsync({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracyMeters: pos.coords.accuracy ?? null,
+          });
+          if (userTriggered) {
+            await dispatchLiveLocationBrowserNotification(res, { forceNotify: true });
+          }
+        } catch {
+          if (userTriggered) setLiveLocationError("Could not evaluate live GPS alert right now.");
+        } finally {
+          setIsLocatingGps(false);
+        }
+      },
+      err => {
+        setIsLocatingGps(false);
+        if (userTriggered) {
+          setLiveLocationError(`GPS permission unavailable (${err.message}).`);
+        }
+      },
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 5 * 60 * 1000 }
+    );
+  }, []);
+
+  // Automatically check user's live GPS alert once on idle ONLY if geolocation permission was already granted
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("permissions" in navigator)) return;
+    let cancelled = false;
+    navigator.permissions
+      .query({ name: "geolocation" as PermissionName })
+      .then(status => {
+        if (!cancelled && status.state === "granted") {
+          setTimeout(() => {
+            if (!cancelled) void checkUserLiveGpsAlerts(false);
+          }, 2500);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [checkUserLiveGpsAlerts]);
   const nationwideMapQuery = trpc.diva.india.nationwideMap.useQuery(undefined, { staleTime: 5 * 60 * 1000, refetchInterval: 5 * 60 * 1000, retry: 1 });
   const realDistrict = lookupRealDistrict(
     indiaLocation.name,
@@ -690,6 +846,26 @@ export default function Home() {
           )}
         </div>
         <div className="ml-auto flex items-center gap-2">
+          {!isOnline && (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-900">
+              <WifiOff className="h-3 w-3" />
+              <span className="hidden sm:inline">{tr("Offline")}</span>
+            </span>
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={triggerInstallApp}
+            data-testid="header-install-app-btn"
+            className="h-9 gap-1.5 rounded-xl border-[#c8dfe4] bg-white text-xs font-semibold text-[#15384f] hover:bg-[#edf6f8]"
+            title="Install Akashvani Mobile App"
+          >
+            <Smartphone className="h-3.5 w-3.5 text-[#1d788d]" />
+            <span className="hidden md:inline">{tr("Mobile App")}</span>
+          </Button>
+
           {/* Multi-language Selector */}
           <LanguageSelector tone="light" />
 
@@ -1047,10 +1223,17 @@ export default function Home() {
                 isLoading={notificationsQuery.isLoading}
                 isRefreshing={refreshNotifications.isPending}
                 isGenerating={generateLocationNotification.isPending}
+                isCheckingLiveLocation={isLocatingGps || checkLiveCoordsAlert.isPending}
+                isOnline={isOnline}
+                canInstallApp={Boolean(installPromptEvent)}
+                liveLocationAlert={liveLocationAlert}
+                liveLocationError={liveLocationError}
                 activeLocation={indiaLocation}
                 latestGeneratedAlert={latestGeneratedAlert}
                 onRefreshFeed={() => refreshNotifications.mutate()}
                 onGenerateCurrentLocationAlert={() => generateLocationNotification.mutate(indiaLocation)}
+                onCheckLiveLocation={() => void checkUserLiveGpsAlerts(true)}
+                onInstallApp={() => void triggerInstallApp()}
                 onSelectNotification={syncAlertToDashboard}
               />
             </div>
@@ -1091,5 +1274,50 @@ export default function Home() {
       context={indiaContextQuery.data}
       selectedLocation={indiaLocation}
     />
+
+    {/* Akashvani Mobile App Download / Install Modal */}
+    {isInstallGuideOpen && (
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-[#cde0e4] bg-white p-5 shadow-2xl">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <img src="/resq-logo.png" alt="Akashvani Logo" className="h-12 w-12 rounded-xl border border-[#dce8eb] object-contain p-1" />
+              <div>
+                <h2 className="text-base font-bold text-[#15384f]">Akashvani — Mobile App</h2>
+                <p className="text-xs text-[#5d7782]">Offline-ready PWA + Android APK project</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsInstallGuideOpen(false)}
+              className="rounded-lg p-1 text-[#68808a] hover:bg-[#f1f6f7]"
+              aria-label="Close"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="mt-4 space-y-2.5 text-xs leading-relaxed text-[#334f5d]">
+            <p className="rounded-xl border border-[#dcebef] bg-[#f4fafb] p-3">
+              <strong>Android Chrome / Edge:</strong> Open this URL in Chrome on your phone, tap the menu (⋮) → <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>. The app installs as <strong>Akashvani</strong> with offline caching and live GPS notifications.
+            </p>
+            <p className="rounded-xl border border-[#dcebef] bg-[#f4fafb] p-3">
+              <strong>iPhone / iPad Safari:</strong> Tap the <strong>Share</strong> icon → <strong>"Add to Home Screen"</strong> to install <strong>Akashvani</strong> directly on your home screen.
+            </p>
+            <p className="rounded-xl border border-[#d6ece5] bg-[#f3fbf8] p-3">
+              <strong>Android APK Build:</strong> This repository also includes <code>capacitor.config.ts</code> and <code>.github/workflows/build-android-apk.yml</code> for building a downloadable <strong>Akashvani.apk</strong> automatically.
+            </p>
+          </div>
+          <div className="mt-4 flex justify-end">
+            <Button type="button" size="sm" onClick={() => setIsInstallGuideOpen(false)} className="h-8 rounded-lg bg-[#173d59] text-xs font-semibold text-white">
+              Done
+            </Button>
+          </div>
+        </div>
+      </div>
+    )}
   </div>;
 }
