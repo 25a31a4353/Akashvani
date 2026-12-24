@@ -1,6 +1,6 @@
 // Akashvani Offline-First Service Worker (non-blocking, zero startup impact)
-const SHELL_CACHE = "akashvani-shell-v1";
-const API_CACHE = "akashvani-api-v1";
+const SHELL_CACHE = "akashvani-shell-v2";
+const API_CACHE = "akashvani-api-v2";
 const TILE_CACHE = "akashvani-tiles-v1";
 const MAX_CACHED_TILES = 350;
 
@@ -91,7 +91,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          const ct = res.headers.get("content-type") || "";
+          if (res.ok && ct.includes("application/json")) {
             const copy = res.clone();
             caches.open(API_CACHE).then((c) => c.put(req, copy)).catch(() => {});
           }

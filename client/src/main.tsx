@@ -7,9 +7,17 @@ import superjson from "superjson";
 import App from "./App";
 import { startLogin } from "./const";
 import { registerAkashvaniServiceWorker } from "@/lib/offlineCache";
+import { isStandaloneMobileOrOffline } from "@/lib/standaloneFallback";
 import "./index.css";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failureCount) => (isStandaloneMobileOrOffline() ? false : failureCount < 1),
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
@@ -69,11 +77,20 @@ const trpcHeaders = () => {
 // On Vercel, set VITE_TRPC_URL=https://<backend>.railway.app/api/trpc in Vercel project settings.
 const trpcUrl = import.meta.env.VITE_TRPC_URL ?? "/api/trpc";
 
-const trpcFetch = (input: RequestInfo | URL, init?: RequestInit) =>
-  globalThis.fetch(input, {
+const trpcFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (trpcUrl.startsWith("/") && isStandaloneMobileOrOffline()) {
+    throw new TypeError("Standalone or offline mode active; using on-device engine.");
+  }
+  const res = await globalThis.fetch(input, {
     ...(init ?? {}),
     credentials: trpcUrl.startsWith("http") ? "same-origin" : "include",
   });
+  const contentType = res.headers.get("content-type") ?? "";
+  if (contentType.includes("text/html")) {
+    throw new TypeError("Backend returned HTML instead of tRPC JSON; falling back on-device.");
+  }
+  return res;
+};
 
 const trpcClient = trpc.createClient({
   links: [

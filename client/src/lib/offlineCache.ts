@@ -122,6 +122,21 @@ export function removeOfflineSosItem(localId: string): void {
 
 export function registerAkashvaniServiceWorker(): void {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+  const proto = window.location.protocol;
+  const isCapacitorWebview =
+    Boolean((window as any).Capacitor?.isNativePlatform?.()) ||
+    proto === "capacitor:" ||
+    (proto === "https:" && window.location.hostname === "localhost" && !window.location.port);
+
+  // Inside native Capacitor APK, dist/public is already bundled in android assets; remove stale SW caches across APK upgrades
+  if (isCapacitorWebview) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+      .catch(() => {});
+    return;
+  }
+
   // Delay registration until window has finished loading so first-paint performance is unaffected
   const doRegister = () => {
     navigator.serviceWorker.register("/sw.js").catch(() => {});

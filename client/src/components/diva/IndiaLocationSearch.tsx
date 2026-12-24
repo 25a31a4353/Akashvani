@@ -1,5 +1,6 @@
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
+import { searchStandaloneIndiaLocations } from "@/lib/standaloneFallback";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { IndiaLocation } from "@shared/india";
 import { Loader2, MapPin, Search, X } from "lucide-react";
@@ -15,11 +16,15 @@ export function IndiaLocationSearch({ onSelect, tone = "light" }: { onSelect: (l
 
   const results = trpc.diva.india.search.useQuery(
     { query },
-    { enabled: query.trim().length >= 2, staleTime: 15 * 60 * 1000 }
+    { enabled: query.trim().length >= 2, staleTime: 15 * 60 * 1000, retry: 0 }
   );
 
   const dark = tone === "dark";
-  const items = results.data ?? [];
+  const items = results.data?.length
+    ? results.data
+    : !results.isLoading && query.trim().length >= 2
+      ? searchStandaloneIndiaLocations(query)
+      : [];
 
   useEffect(() => {
     setIsOpen(query.trim().length >= 2);

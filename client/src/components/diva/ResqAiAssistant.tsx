@@ -153,6 +153,52 @@ export interface ResqAiAssistantProps {
   selectedLocation?: any;
 }
 
+function buildClientDeterministicExplanation(ctx: ResqStructuredContext): AssistantExplanation {
+  const primary = ctx.primaryHazard || "Screening Hazard";
+  const secondaries = ctx.secondaryHazards?.length ? ctx.secondaryHazards.join(", ") : "None flagged";
+  const zone = ctx.classificationZone || "UNAVAILABLE";
+  const score = ctx.classificationScore != null ? `${ctx.classificationScore}/100` : "Not scored";
+  const exposedHab = ctx.exposedHabitations?.length
+    ? `${ctx.exposedHabitations[0].name} (${ctx.exposedHabitations[0].population ? ctx.exposedHabitations[0].population.toLocaleString("en-IN") + " people" : "unverified population"})`
+    : "District-level screening context active; no settlement centroid isolated.";
+  const dest = ctx.selectedDestination
+    ? `${ctx.selectedDestination.name} (${ctx.selectedDestination.suitability || "Suitable candidate"})`
+    : "No verified safe-haven destination selected.";
+  const route = ctx.evacuationRoute?.isRoadRoute
+    ? `Verified OSRM road route (${ctx.evacuationRoute.distanceKm ?? "—"} km, ~${ctx.evacuationRoute.travelTimeMinutes ?? "—"} min).`
+    : ctx.evacuationRoute?.sourceNote || "Road route unavailable; do not treat straight lines as roads.";
+  const unavail = ctx.unavailableData?.length ? ctx.unavailableData.join("; ") : "Shelter bed capacity pending DDMA audit.";
+
+  return {
+    headline: `${ctx.locationName}: ${zone} Zone Assessment (${score})`,
+    primaryHazardExplanation: `Primary hazard: ${primary}. Evaluated from on-device authoritative datasets.`,
+    secondaryHazardsExplanation: `Secondary hazards: ${secondaries}.`,
+    classificationRationale: ctx.classificationReasons?.length
+      ? ctx.classificationReasons.join(". ")
+      : `Location classified as ${zone} Zone from local geospatial & hazard baselines.`,
+    exposedHabitationsSummary: exposedHab,
+    relocationPrioritySummary: `Relocation priority: ${ctx.relocationPriority || "MODERATE"}.`,
+    facilitiesSummary: `${ctx.facilitiesAvailable ?? 0} OpenStreetMap / curated facilities mapped.`,
+    facilityCapacitySummary: ctx.facilityCapacityVerified
+      ? "Verified shelter capacity available."
+      : "UNVERIFIED: Physical shelter bed capacity remains null pending DDMA audit.",
+    selectedDestinationSummary: dest,
+    routeSummary: route,
+    unavailableDataSummary: `Data limitations: ${unavail}`,
+    responderChecklist: [
+      `1. Inspect road access toward ${ctx.selectedDestination?.name || "designated safe haven"}.`,
+      `2. Contact local DDMA to confirm physical shelter capacity readiness.`,
+      `3. Reserve hospitals strictly for medical triage — not mass evacuation.`,
+      `4. Monitor live IMD and river gauge advisories for ${ctx.locationName}.`,
+    ],
+    isDeterministicFallback: true,
+    model: "akashvani-on-device-deterministic",
+    grounding: "SUPPLIED RESQ STRUCTURED ANALYSIS ONLY",
+    disclaimer: "Decision support summary grounded strictly in on-device analysis. Not an official government warning.",
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 export function ResqAiAssistant({ isOpen, onClose, context, selectedLocation }: ResqAiAssistantProps) {
   const { t } = useLanguage();
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
@@ -172,8 +218,8 @@ export function ResqAiAssistant({ isOpen, onClose, context, selectedLocation }: 
     try {
       const res = await explainMutation.mutateAsync(structuredCtx);
       setExplanation(res);
-    } catch (err) {
-      console.warn("ResQ Assistant query failed:", err);
+    } catch {
+      setExplanation(buildClientDeterministicExplanation(structuredCtx));
     }
   };
 

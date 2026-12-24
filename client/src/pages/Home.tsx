@@ -22,10 +22,11 @@ import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
 import type { DecisionNarrative, RiskLevel } from "@shared/diva";
 import type {
+  DailyAlertFeedSnapshot,
   IndiaHighAlertNotification,
   LiveCoordinatesAlertResponse,
 } from "@shared/notifications";
-import { buildIndiaLocationSearch, resolveIndiaLocationFromSearch, resolveIndiaLocationSelection, type IndiaLocation, type IndiaLocationContext } from "@shared/india";
+import { buildIndiaLocationSearch, resolveIndiaLocationFromSearch, resolveIndiaLocationSelection, type EnvironmentalContext, type IndiaLocation, type IndiaLocationContext } from "@shared/india";
 import {
   dispatchLiveLocationBrowserNotification,
   getOfflineSosQueue,
@@ -37,6 +38,19 @@ import {
   saveOfflineAlertsFeed,
   saveOfflineLocationContext,
 } from "@/lib/offlineCache";
+import {
+  buildStandaloneIndiaContext,
+  buildStandaloneLiveGpsAlert,
+  buildStandaloneNotificationForLocation,
+  buildStandaloneNotificationsFeed,
+  getStandaloneAssessment,
+  getStandaloneDashboardData,
+  getStandaloneEnvironment,
+  getStandaloneMapData,
+  getStandaloneNationwideMap,
+  isStandaloneMobileOrOffline,
+  searchStandaloneIndiaLocations,
+} from "@/lib/standaloneFallback";
 import { BarChart3, Bell, Bot, Building2, ChevronDown, CircleAlert, CloudRain, Database, Download, FileText, Filter, FlaskConical, History, Layers3, Loader2, MapPin, Menu, MoreHorizontal, PanelRightOpen, Radio, Search, ShieldAlert, SlidersHorizontal, Smartphone, Sparkles, Upload, Users, WifiOff, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -145,14 +159,25 @@ export default function Home() {
   const [liveLocationAlert, setLiveLocationAlert] = useState<LiveCoordinatesAlertResponse | null>(() => loadLiveLocationAlert());
   const [liveLocationError, setLiveLocationError] = useState<string | null>(null);
   const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [standaloneIndiaCtx, setStandaloneIndiaCtx] = useState<IndiaLocationContext | null>(() => loadOfflineLocationContext(indiaLocation.id) ?? null);
+  const [standaloneFeed, setStandaloneFeed] = useState<DailyAlertFeedSnapshot | undefined>(() => loadOfflineAlertsFeed());
+  const [standaloneEnvironment, setStandaloneEnvironment] = useState<EnvironmentalContext | undefined>(undefined);
+  const [isRefreshingStandaloneFeed, setIsRefreshingStandaloneFeed] = useState(false);
+  const [isGeneratingStandaloneAlert, setIsGeneratingStandaloneAlert] = useState(false);
+  const standaloneMode = !isOnline || isStandaloneMobileOrOffline();
+  const standaloneDashboard = useMemo(() => getStandaloneDashboardData(), []);
+  const standaloneMap = useMemo(() => getStandaloneMapData(), []);
+  const standaloneAssessment = useMemo(() => getStandaloneAssessment(selectedId), [selectedId]);
+  const standaloneNationwide = useMemo(() => getStandaloneNationwideMap(), []);
   const artifactInputRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
-  const dashboardQuery = trpc.diva.dashboard.useQuery();
-  const mapQuery = trpc.diva.mapData.useQuery();
-  const assessmentQuery = trpc.diva.assessment.useQuery({ id: selectedId });
-  const filteredQuery = trpc.diva.areas.useQuery(filters);
-  const reportsQuery = trpc.diva.reports.useQuery();
+  const dashboardQuery = trpc.diva.dashboard.useQuery(undefined, { enabled: !standaloneMode });
+  const mapQuery = trpc.diva.mapData.useQuery(undefined, { enabled: !standaloneMode });
+  const assessmentQuery = trpc.diva.assessment.useQuery({ id: selectedId }, { enabled: !standaloneMode });
+  const filteredQuery = trpc.diva.areas.useQuery(filters, { enabled: !standaloneMode });
+  const reportsQuery = trpc.diva.reports.useQuery(undefined, { enabled: !standaloneMode });
   const notificationsQuery = trpc.diva.notifications.list.useQuery(undefined, {
+    enabled: !standaloneMode,
     staleTime: 60 * 60 * 1000,
     refetchInterval: 60 * 60 * 1000,
     retry: 1,
@@ -188,19 +213,70 @@ export default function Home() {
   const generateReport = trpc.diva.generateReport.useMutation({ onSuccess: result => { utils.diva.reports.invalidate(); window.open(result.url, "_blank", "noopener,noreferrer"); } });
   const generateSelectedLocationReport = trpc.diva.generateSelectedLocationReport.useMutation({ onSuccess: result => { utils.diva.reports.invalidate(); window.open(result.url, "_blank", "noopener,noreferrer"); } });
   const uploadArtifact = trpc.diva.uploadArtifact.useMutation({ onSuccess: result => window.alert(`Stored source artifact ${result.id}.`), onError: () => window.alert("Source artifact upload could not be completed. Please try again.") });
-  const selected = assessmentQuery.data;
-  const allAreas = mapQuery.data?.areas ?? [];
+  const effectiveDashboardData = dashboardQuery.data ?? standaloneDashboard;
+  const effectiveMapBase = mapQuery.data ?? standaloneMap;
+  const effectiveSelected = assessmentQuery.data ?? standaloneAssessment;
+  const allAreas = effectiveMapBase.areas ?? [];
   const selectedCoordinates = useMemo(() => {
     const current = allAreas.find(area => area.id === selectedId);
     return { latitude: current?.latitude ?? 11.7138, longitude: current?.longitude ?? 76.1021 };
   }, [allAreas, selectedId]);
-  const environmentQuery = trpc.diva.environment.useQuery(selectedCoordinates, { staleTime: 10 * 60 * 1000 });
+  const environmentQuery = trpc.diva.environment.useQuery(selectedCoordinates, { enabled: !standaloneMode, staleTime: 10 * 60 * 1000 });
+  const effectiveEnvironment = environmentQuery.data ?? standaloneEnvironment;
   const indiaContextRequest = trpc.diva.india.context.useQuery(indiaLocation, {
+    enabled: !standaloneMode,
     staleTime: 10 * 60 * 1000,
     retry: 1,
     retryDelay: 500,
     placeholderData: () => loadOfflineLocationContext(indiaLocation.id),
   });
+
+  // Compute on-device fallback context, environment, and alerts whenever offline, APK standalone, or server unreachable
+  useEffect(() => {
+    if (!standaloneMode && !indiaContextRequest.isError) return;
+    let cancelled = false;
+    buildStandaloneIndiaContext(indiaLocation)
+      .then(ctx => {
+        if (!cancelled) {
+          setStandaloneIndiaCtx(ctx);
+          saveOfflineLocationContext(ctx);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [indiaContextRequest.isError, indiaLocation, standaloneMode]);
+
+  useEffect(() => {
+    if (!standaloneMode && !environmentQuery.isError) return;
+    let cancelled = false;
+    getStandaloneEnvironment(selectedCoordinates.latitude, selectedCoordinates.longitude, indiaLocation)
+      .then(env => {
+        if (!cancelled) setStandaloneEnvironment(env);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [environmentQuery.isError, indiaLocation, selectedCoordinates.latitude, selectedCoordinates.longitude, standaloneMode]);
+
+  useEffect(() => {
+    if (!standaloneMode && !notificationsQuery.isError) return;
+    if (notificationsQuery.data || standaloneFeed) return;
+    let cancelled = false;
+    buildStandaloneNotificationsFeed()
+      .then(feed => {
+        if (!cancelled) {
+          setStandaloneFeed(feed);
+          saveOfflineAlertsFeed(feed);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [notificationsQuery.data, notificationsQuery.isError, standaloneFeed, standaloneMode]);
 
   // Save latest daily alerts & selected location offline without blocking render
   useEffect(() => {
@@ -279,14 +355,21 @@ export default function Home() {
     navigator.geolocation.getCurrentPosition(
       async pos => {
         try {
-          const res = await checkLiveCoordsAlert.mutateAsync({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracyMeters: pos.coords.accuracy ?? null,
-          });
-          if (userTriggered) {
-            await dispatchLiveLocationBrowserNotification(res, { forceNotify: true });
-          }
+          const res = standaloneMode
+            ? await buildStandaloneLiveGpsAlert(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy ?? null)
+            : await checkLiveCoordsAlert
+                .mutateAsync({
+                  latitude: pos.coords.latitude,
+                  longitude: pos.coords.longitude,
+                  accuracyMeters: pos.coords.accuracy ?? null,
+                })
+                .catch(() =>
+                  buildStandaloneLiveGpsAlert(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy ?? null)
+                );
+          setLiveLocationAlert(res);
+          setLiveLocationError(null);
+          saveLiveLocationAlert(res);
+          await dispatchLiveLocationBrowserNotification(res, userTriggered ? { forceNotify: true } : undefined);
         } catch {
           if (userTriggered) setLiveLocationError("Could not evaluate live GPS alert right now.");
         } finally {
@@ -301,7 +384,7 @@ export default function Home() {
       },
       { enableHighAccuracy: false, timeout: 6000, maximumAge: 5 * 60 * 1000 }
     );
-  }, []);
+  }, [standaloneMode]);
 
   // Automatically check user's live GPS alert once on idle ONLY if geolocation permission was already granted
   useEffect(() => {
@@ -321,7 +404,8 @@ export default function Home() {
       cancelled = true;
     };
   }, [checkUserLiveGpsAlerts]);
-  const nationwideMapQuery = trpc.diva.india.nationwideMap.useQuery(undefined, { staleTime: 5 * 60 * 1000, refetchInterval: 5 * 60 * 1000, retry: 1 });
+  const nationwideMapQuery = trpc.diva.india.nationwideMap.useQuery(undefined, { enabled: !standaloneMode, staleTime: 5 * 60 * 1000, refetchInterval: 5 * 60 * 1000, retry: 1 });
+  const effectiveNationwide = nationwideMapQuery.data ?? standaloneNationwide;
   const realDistrict = lookupRealDistrict(
     indiaLocation.name,
     indiaLocation.address?.district ?? indiaLocation.address?.city,
@@ -329,12 +413,80 @@ export default function Home() {
   );
 
   const mapLocationContext = useMemo((): IndiaLocationContext | undefined => {
-    if (indiaContextRequest.data && (indiaContextRequest.data.location.id === indiaLocation.id || indiaContextRequest.data.location.name.toLowerCase() === indiaLocation.name.toLowerCase())) {
+    const matchesTarget = (ctx?: IndiaLocationContext | null): ctx is IndiaLocationContext =>
+      Boolean(
+        ctx &&
+        (ctx.location.id === indiaLocation.id ||
+          ctx.location.name.toLowerCase() === indiaLocation.name.toLowerCase())
+      );
+    if (matchesTarget(indiaContextRequest.data)) {
       return indiaContextRequest.data;
     }
+    if ((standaloneMode || indiaContextRequest.isError) && matchesTarget(standaloneIndiaCtx)) {
+      return standaloneIndiaCtx;
+    }
+    if (matchesTarget(standaloneIndiaCtx) && !indiaContextRequest.isFetching) {
+      return standaloneIndiaCtx;
+    }
     return undefined;
-  }, [indiaContextRequest.data, indiaLocation]);
+  }, [indiaContextRequest.data, indiaContextRequest.isError, indiaContextRequest.isFetching, indiaLocation, standaloneIndiaCtx, standaloneMode]);
   const indiaContextQuery = { ...indiaContextRequest, data: mapLocationContext };
+  const effectiveNotificationsFeed = notificationsQuery.data ?? standaloneFeed;
+
+  const handleRefreshNotificationsFeed = useCallback(async () => {
+    if (standaloneMode) {
+      setIsRefreshingStandaloneFeed(true);
+      try {
+        const feed = await buildStandaloneNotificationsFeed();
+        setStandaloneFeed(feed);
+        saveOfflineAlertsFeed(feed);
+      } finally {
+        setIsRefreshingStandaloneFeed(false);
+      }
+      return;
+    }
+    try {
+      await refreshNotifications.mutateAsync();
+    } catch {
+      setIsRefreshingStandaloneFeed(true);
+      try {
+        const feed = await buildStandaloneNotificationsFeed();
+        setStandaloneFeed(feed);
+        saveOfflineAlertsFeed(feed);
+      } finally {
+        setIsRefreshingStandaloneFeed(false);
+      }
+    }
+  }, [refreshNotifications, standaloneMode]);
+
+  const handleGenerateCurrentLocationAlert = useCallback(async () => {
+    const applyAlert = (alert: IndiaHighAlertNotification) => {
+      setLatestGeneratedAlert(alert);
+      setIndiaLocation(alert.location);
+      setLocationNotice(null);
+      window.history.replaceState(null, "", buildIndiaLocationSearch(alert.location, "dashboard"));
+      setWorkspace("dashboard");
+    };
+    if (standaloneMode) {
+      setIsGeneratingStandaloneAlert(true);
+      try {
+        applyAlert(await buildStandaloneNotificationForLocation(indiaLocation));
+      } finally {
+        setIsGeneratingStandaloneAlert(false);
+      }
+      return;
+    }
+    try {
+      await generateLocationNotification.mutateAsync(indiaLocation);
+    } catch {
+      setIsGeneratingStandaloneAlert(true);
+      try {
+        applyAlert(await buildStandaloneNotificationForLocation(indiaLocation));
+      } finally {
+        setIsGeneratingStandaloneAlert(false);
+      }
+    }
+  }, [generateLocationNotification, indiaLocation, standaloneMode]);
 
   const habitationsQuery = trpc.diva.hazards.habitations.useQuery(
     {
@@ -364,7 +516,7 @@ export default function Home() {
       originLat: (districtExposed[0] ?? districtHabitations[0])?.latitude,
       originLon: (districtExposed[0] ?? districtHabitations[0])?.longitude,
     },
-    { enabled: Boolean(realDistrict?.id), staleTime: 10 * 60 * 1000 }
+    { enabled: !standaloneMode && Boolean(realDistrict?.id), staleTime: 10 * 60 * 1000 }
   );
 
   const relRec = (relocationQuery.data && realDistrict && relocationQuery.data.sourceAreaId?.toLowerCase() === realDistrict.id.toLowerCase())
@@ -517,14 +669,26 @@ export default function Home() {
     isPlanningCorridor: true as const,
     sourceNote: `Direct geometric distance: ${(Math.round(straightDistKm * 10) / 10)} km (OSRM road route unavailable — not a road route).`,
   } : undefined;
-  const selectedContextLoading = indiaContextRequest.isLoading || (indiaContextRequest.isFetching && indiaContextRequest.data?.location.id !== indiaLocation.id);
+  const selectedContextLoading =
+    (!standaloneMode &&
+      !mapLocationContext &&
+      !indiaContextRequest.isError &&
+      (indiaContextRequest.isLoading ||
+        (indiaContextRequest.isFetching && indiaContextRequest.data?.location.id !== indiaLocation.id)));
   const mappedAreas = useMemo(() => filteredQuery.data ? filteredQuery.data.map(item => item.area) : allAreas, [allAreas, filteredQuery.data]);
   const searchResults = useMemo(() => search.trim().length > 1 ? allAreas.filter(area => `${area.name} ${area.district} ${area.id}`.toLowerCase().includes(search.toLowerCase())).slice(0, 6) : [], [allAreas, search]);
   const headerSearchRef = useRef<HTMLDivElement>(null);
   const [isHeaderSearchOpen, setIsHeaderSearchOpen] = useState(false);
   const [headerSearchActiveIndex, setHeaderSearchActiveIndex] = useState(-1);
-  const indiaHeaderSearch = trpc.diva.india.search.useQuery({ query: search }, { enabled: search.trim().length >= 2, staleTime: 15 * 60 * 1000 });
-  const mapData = useMemo(() => mapQuery.data ? { ...mapQuery.data, center: [indiaLocation.longitude, indiaLocation.latitude] as [number, number], areas: mappedAreas, nationwide: nationwideMapQuery.data } : undefined, [indiaLocation.latitude, indiaLocation.longitude, mapQuery.data, mappedAreas, nationwideMapQuery.data]);
+  const indiaHeaderSearch = trpc.diva.india.search.useQuery({ query: search }, { enabled: !standaloneMode && search.trim().length >= 2, staleTime: 15 * 60 * 1000, retry: 0 });
+  const effectiveIndiaHeaderItems = useMemo(() => {
+    if (indiaHeaderSearch.data && indiaHeaderSearch.data.length > 0) return indiaHeaderSearch.data;
+    if (search.trim().length >= 2 && (standaloneMode || indiaHeaderSearch.isError || !indiaHeaderSearch.isLoading)) {
+      return searchStandaloneIndiaLocations(search);
+    }
+    return [];
+  }, [indiaHeaderSearch.data, indiaHeaderSearch.isError, indiaHeaderSearch.isLoading, search, standaloneMode]);
+  const mapData = useMemo(() => effectiveMapBase ? { ...effectiveMapBase, center: [indiaLocation.longitude, indiaLocation.latitude] as [number, number], areas: mappedAreas, nationwide: effectiveNationwide } : undefined, [indiaLocation.latitude, indiaLocation.longitude, effectiveMapBase, mappedAreas, effectiveNationwide]);
 
   const divaMapData = useMemo(() => {
     if (!mapData) return undefined;
@@ -576,9 +740,9 @@ export default function Home() {
       relocationOrigin: effectiveOrigin,
       relocationDestination: effectiveDestination,
       relocationRoute: effectiveRelocationRoute,
-      environment: mapLocationContext ? { latitude: mapLocationContext.location.latitude, longitude: mapLocationContext.location.longitude, temperatureC: mapLocationContext.environment.temperatureC, precipitationMm: mapLocationContext.environment.precipitationMm, usAqi: mapLocationContext.environment.usAqi, status: mapLocationContext.environment.status } : environmentQuery.data ? { latitude: selectedCoordinates.latitude, longitude: selectedCoordinates.longitude, temperatureC: environmentQuery.data.temperatureC, precipitationMm: environmentQuery.data.precipitationMm, usAqi: environmentQuery.data.usAqi, status: environmentQuery.data.status } : undefined
+      environment: mapLocationContext ? { latitude: mapLocationContext.location.latitude, longitude: mapLocationContext.location.longitude, temperatureC: mapLocationContext.environment.temperatureC, precipitationMm: mapLocationContext.environment.precipitationMm, usAqi: mapLocationContext.environment.usAqi, status: mapLocationContext.environment.status } : effectiveEnvironment ? { latitude: selectedCoordinates.latitude, longitude: selectedCoordinates.longitude, temperatureC: effectiveEnvironment.temperatureC, precipitationMm: effectiveEnvironment.precipitationMm, usAqi: effectiveEnvironment.usAqi, status: effectiveEnvironment.status } : undefined
     };
-  }, [canonicalDecision, destinationCandidate, environmentQuery.data, mapData, mapLocationContext, planningCorridorFallback, relocationDestination, relocationOrigin, selectedCoordinates.latitude, selectedCoordinates.longitude, selectedVulnerableHabitation, verifiedRoadRoute]);
+  }, [canonicalDecision, destinationCandidate, effectiveEnvironment, mapData, mapLocationContext, planningCorridorFallback, relocationDestination, relocationOrigin, selectedCoordinates.latitude, selectedCoordinates.longitude, selectedVulnerableHabitation, verifiedRoadRoute]);
 
   useEffect(() => { setNarrative(null); }, [selectedId]);
   useEffect(() => {
@@ -660,7 +824,13 @@ export default function Home() {
     reader.readAsDataURL(file);
   };
 
-  if (dashboardQuery.isLoading || mapQuery.isLoading || assessmentQuery.isLoading || selectedContextLoading)
+  const backendInitialQueriesLoading =
+    !standaloneMode &&
+    ((dashboardQuery.isLoading && !dashboardQuery.isError) ||
+      (mapQuery.isLoading && !mapQuery.isError) ||
+      (assessmentQuery.isLoading && !assessmentQuery.isError));
+
+  if (backendInitialQueriesLoading || selectedContextLoading)
     return (
       <div role="status" aria-live="polite" className="grid min-h-screen place-items-center bg-[#f0f4f7] p-6">
         <div className="flex max-w-sm flex-col items-center rounded-3xl border border-[#d3e2e6] bg-white/95 p-8 text-center shadow-[0_20px_50px_rgba(20,50,70,0.12)] backdrop-blur">
@@ -701,12 +871,12 @@ export default function Home() {
         </div>
       </div>
     );
-  if (!selected || !mapData || !dashboardQuery.data) return <div className="grid min-h-screen place-items-center bg-[#f4f7f8] p-6 text-center"><div><CircleAlert className="mx-auto h-8 w-8 text-[#bb443f]" /><h1 className="mt-3 text-lg font-bold">Workspace data is unavailable</h1><p className="mt-2 text-sm text-muted-foreground">Please refresh the page. No live data is represented in this demonstration workspace.</p></div></div>;
+  if (!effectiveSelected || !mapData || !effectiveDashboardData) return <div className="grid min-h-screen place-items-center bg-[#f4f7f8] p-6 text-center"><div><CircleAlert className="mx-auto h-8 w-8 text-[#bb443f]" /><h1 className="mt-3 text-lg font-bold">Workspace data is unavailable</h1><p className="mt-2 text-sm text-muted-foreground">Please refresh the page. No live data is represented in this demonstration workspace.</p></div></div>;
 
-  const { area, analysis } = selected;
+  const { area, analysis } = effectiveSelected;
   if (workspace === "map" && divaMapData) return <MapCommandWorkspace data={divaMapData} selectedId={selectedId} area={area} analysis={analysis} indiaLocation={indiaLocation} indiaContext={mapLocationContext} locationNotice={locationNotice} layers={layers} opacity={opacity} baseStyle={baseStyle} isReportPending={generateSelectedLocationReport.isPending || generateReport.isPending} onSelectArea={selectArea} onSelectLocation={location => { setIndiaLocation(location); setLocationNotice(null); window.history.replaceState(null, "", buildIndiaLocationSearch(location, "map")); selectWorkspace("map"); }} onLayerChange={(id, enabled) => setLayers(current => ({ ...current, [id]: enabled }))} onOpacityChange={setOpacity} onBaseStyleChange={setBaseStyle} onOpenDashboard={() => selectWorkspace("dashboard")} onOpenRelocation={() => selectWorkspace("relocation")} onGenerateReport={() => indiaContextQuery.data ? generateSelectedLocationReport.mutate(indiaContextQuery.data) : generateReport.mutate({ id: area.id, narrative })} onSelectWorkspace={selectWorkspace} />;
-  const riskDistribution = (["Critical", "High", "Moderate", "Low"] as RiskLevel[]).map(name => ({ name, value: dashboardQuery.data.totals[name], color: name === "Critical" ? "#bd3034" : name === "High" ? "#e66e2d" : name === "Moderate" ? "#d3a52d" : "#31825d" }));
-  const trendData = dashboardQuery.data.ranked.slice(0, 7).reverse().map((item, index) => ({ name: `A${index + 1}`, risk: item.analysis.overallRisk, population: item.area.population / 100 }));
+  const riskDistribution = (["Critical", "High", "Moderate", "Low"] as RiskLevel[]).map(name => ({ name, value: effectiveDashboardData.totals[name], color: name === "Critical" ? "#bd3034" : name === "High" ? "#e66e2d" : name === "Moderate" ? "#d3a52d" : "#31825d" }));
+  const trendData = effectiveDashboardData.ranked.slice(0, 7).reverse().map((item, index) => ({ name: `A${index + 1}`, risk: item.analysis.overallRisk, population: item.area.population / 100 }));
   const locationInsights = indiaContextQuery.data ? computeLocationInsightsCharts(indiaContextQuery.data, language) : null;
 
   return <div className="min-h-screen bg-[#f4f7f8] text-[#173347]">
@@ -736,7 +906,7 @@ export default function Home() {
               if (search.trim().length > 0) setIsHeaderSearchOpen(true);
             }}
             onKeyDown={event => {
-              const indianItems = indiaHeaderSearch.data ?? [];
+              const indianItems = effectiveIndiaHeaderItems;
               if (event.key === "ArrowDown") {
                 event.preventDefault();
                 setIsHeaderSearchOpen(true);
@@ -789,13 +959,13 @@ export default function Home() {
               <X className="h-3.5 w-3.5" />
             </button>
           )}
-          {isHeaderSearchOpen && (searchResults.length > 0 || (indiaHeaderSearch.data && indiaHeaderSearch.data.length > 0) || (search.trim().length >= 2 && indiaHeaderSearch.isLoading)) && (
+          {isHeaderSearchOpen && (searchResults.length > 0 || effectiveIndiaHeaderItems.length > 0 || (!standaloneMode && search.trim().length >= 2 && indiaHeaderSearch.isLoading)) && (
             <div className="absolute top-11 z-50 max-h-[420px] w-full overflow-y-auto rounded-xl border border-[#dce6e9] bg-white p-1.5 shadow-2xl">
-              {indiaHeaderSearch.isLoading && <p className="px-3 py-2 text-xs text-[#7a8994]">{tr("Searching Indian locations…")}</p>}
-              {indiaHeaderSearch.data && indiaHeaderSearch.data.length > 0 && (
+              {!standaloneMode && indiaHeaderSearch.isLoading && <p className="px-3 py-2 text-xs text-[#7a8994]">{tr("Searching Indian locations…")}</p>}
+              {effectiveIndiaHeaderItems.length > 0 && (
                 <div className="mb-1">
                   <p className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.1em] text-[#1f788d]">{tr("Indian Locations & Districts")}</p>
-                  {indiaHeaderSearch.data.map((item, idx) => (
+                  {effectiveIndiaHeaderItems.map((item, idx) => (
                     <button
                       key={item.id}
                       onClick={() => {
@@ -821,7 +991,7 @@ export default function Home() {
                   ))}
                 </div>
               )}
-              {searchResults.length > 0 && (!indiaHeaderSearch.data || indiaHeaderSearch.data.length === 0) && !indiaHeaderSearch.isLoading && (
+              {searchResults.length > 0 && effectiveIndiaHeaderItems.length === 0 && (standaloneMode || !indiaHeaderSearch.isLoading) && (
                 <div>
                   <p className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.1em] text-[#1f788d]">{tr("Fallback Assessment Areas")}</p>
                   {searchResults.map(result => (
@@ -912,10 +1082,10 @@ export default function Home() {
         </div>
       </div>
     </header>
-    {isMobileNavOpen && <div className="fixed inset-0 z-50 bg-[#15384f]/35 lg:hidden" role="dialog" aria-label={tr("Navigation menu")}><aside className="h-full w-[286px] bg-white p-4 shadow-2xl"><div className="flex items-center justify-between border-b border-[#e5edef] pb-3"><p className="text-sm font-bold text-[#274a60]">{tr("Decision support")}</p><Button variant="ghost" size="icon" onClick={() => setIsMobileNavOpen(false)} aria-label="Close navigation"><X className="h-4 w-4" /></Button></div><nav className="mt-4 space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" /><span className="flex-1">{tr(item.label)}</span>{item.id === "notifications" && notificationsQuery.data?.alerts.length ? <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold text-[#991b1b]">{notificationsQuery.data.alerts.length}</span> : null}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" />{tr(item.label)}</button>; })}</div>}</div></nav></aside></div>}
+    {isMobileNavOpen && <div className="fixed inset-0 z-50 bg-[#15384f]/35 lg:hidden" role="dialog" aria-label={tr("Navigation menu")}><aside className="h-full w-[286px] bg-white p-4 shadow-2xl"><div className="flex items-center justify-between border-b border-[#e5edef] pb-3"><p className="text-sm font-bold text-[#274a60]">{tr("Decision support")}</p><Button variant="ghost" size="icon" onClick={() => setIsMobileNavOpen(false)} aria-label="Close navigation"><X className="h-4 w-4" /></Button></div><nav className="mt-4 space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" /><span className="flex-1">{tr(item.label)}</span>{item.id === "notifications" && effectiveNotificationsFeed?.alerts.length ? <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold text-[#991b1b]">{effectiveNotificationsFeed.alerts.length}</span> : null}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" />{tr(item.label)}</button>; })}</div>}</div></nav></aside></div>}
     {isMoreOpen && <div className="fixed right-4 top-[62px] z-50 w-56 rounded-xl border border-[#dce7ea] bg-white p-2 shadow-xl"><button onClick={() => { selectWorkspace("reports"); setIsMoreOpen(false); }} className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#315a6c] hover:bg-[#f2f8f9]">{tr("Open persistent reports")}</button><button onClick={() => { setIndiaLocation(resolveIndiaLocationFromSearch("")); window.history.replaceState(null, "", window.location.pathname); setLocationNotice(null); selectWorkspace("map"); setIsMoreOpen(false); }} className="mt-1 w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#315a6c] hover:bg-[#f2f8f9]">{tr("Reset India location")}</button></div>}
     <div className="flex min-h-[calc(100vh-68px)]">
-      <aside className="hidden w-[232px] shrink-0 border-r border-[#e0e8eb] bg-[#fbfcfc] p-3 lg:block"><div className="px-3 pb-3 pt-2"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8a99a2]">{tr("Decision support")}</p></div><nav className="space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} /><span className="flex-1">{tr(item.label)}</span>{item.id === "notifications" && notificationsQuery.data?.alerts.length ? <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold text-[#991b1b]">{notificationsQuery.data.alerts.length}</span> : null}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} />{tr(item.label)}</button>; })}</div>}</div></nav><div className="mt-7 rounded-xl border border-[#e1ebed] bg-[#f3f8f8] p-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#dceff0] text-[#1c7381]"><Sparkles className="h-3.5 w-3.5" /></span><div><p className="text-xs font-bold text-[#315263]">{tr("Analyst review")}</p><p className="text-[10px] text-[#718995]">{tr("AI narratives remain reviewable")}</p></div></div></div><div className="mt-auto px-3 pt-8 text-[10px] leading-relaxed text-[#84949d]">{tr("DIVA is a decision-support demonstration. It does not represent authoritative hazard information.")}</div></aside>
+      <aside className="hidden w-[232px] shrink-0 border-r border-[#e0e8eb] bg-[#fbfcfc] p-3 lg:block"><div className="px-3 pb-3 pt-2"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8a99a2]">{tr("Decision support")}</p></div><nav className="space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} /><span className="flex-1">{tr(item.label)}</span>{item.id === "notifications" && effectiveNotificationsFeed?.alerts.length ? <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold text-[#991b1b]">{effectiveNotificationsFeed.alerts.length}</span> : null}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} />{tr(item.label)}</button>; })}</div>}</div></nav><div className="mt-7 rounded-xl border border-[#e1ebed] bg-[#f3f8f8] p-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#dceff0] text-[#1c7381]"><Sparkles className="h-3.5 w-3.5" /></span><div><p className="text-xs font-bold text-[#315263]">{tr("Analyst review")}</p><p className="text-[10px] text-[#718995]">{tr("AI narratives remain reviewable")}</p></div></div></div><div className="mt-auto px-3 pt-8 text-[10px] leading-relaxed text-[#84949d]">{tr("DIVA is a decision-support demonstration. It does not represent authoritative hazard information.")}</div></aside>
       <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-5">
         <div className="mx-auto max-w-[1660px]">{locationNotice && <div role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-[#ead6a3] bg-[#fff8e7] px-3 py-2 text-[11px] font-medium text-[#795c16]"><CircleAlert className="h-4 w-4 shrink-0" />{locationNotice}</div>}
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#1f788d]">{tr(workspaceSectionLabel(workspace))}</p><h1 className="mt-1 text-xl font-bold tracking-tight text-[#15384f] sm:text-2xl">{tr(workspaceTitle(workspace))}</h1></div><div className="flex items-center gap-2"><span className="hidden rounded-lg border border-[#dce8eb] bg-white px-2.5 py-1.5 text-[10px] font-medium text-[#748792] sm:inline-flex">{tr("Updated")} {language === "hi" ? "geoBoundaries ADM2 सीमा · जनगणना 2011" : language === "te" ? "geoBoundaries ADM2 సరిహద్దు · జనాభా లెక్కలు 2011" : mapData.updatedAt}</span>{workspace === "dashboard" && <Button variant="outline" onClick={() => setIsInsightsOpen(current => !current)} className={cn("h-9 rounded-xl border-[#d5e2e5] bg-white text-xs font-semibold text-[#36566a]", isInsightsOpen && "bg-[#e9f5f6] text-[#146079]")}><SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> {isInsightsOpen ? tr("Hide insights") : tr("Show insights")}</Button>}<Button variant="outline" onClick={() => setIsFilterOpen(!isFilterOpen)} className={cn("h-9 rounded-xl border-[#d5e2e5] bg-white text-xs font-semibold text-[#36566a]", isFilterOpen && "bg-[#e9f5f6] text-[#146079]")}><Filter className="mr-1.5 h-3.5 w-3.5" /> {tr("Filter areas")}</Button></div></div>
@@ -959,7 +1129,7 @@ export default function Home() {
               <div className="absolute left-3 top-16 z-20 flex flex-col gap-2"><Button variant="outline" size="sm" onClick={() => setIsLayerOpen(!isLayerOpen)} className="h-9 rounded-xl border-white/90 bg-white/95 px-3 text-xs font-semibold text-[#2e5367] shadow-md backdrop-blur"><Layers3 className="mr-1.5 h-3.5 w-3.5 text-[#1e7890]" /> Layers <ChevronDown className={cn("ml-1 h-3.5 w-3.5 transition-transform", isLayerOpen && "rotate-180")} /></Button>{isLayerOpen && <div className="max-h-[440px] w-[268px] overflow-y-auto rounded-xl border border-white/90 bg-white/95 p-3 shadow-xl backdrop-blur"><div className="flex items-center justify-between pb-2 border-b border-[#e7edef]"><p className="text-xs font-bold text-[#284b60]">Map layers</p><span className="rounded bg-[#e9f5f7] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#1d7084]">{indiaLocation.id === "india-overview" ? "India overview" : "India context"}</span></div><IndiaOverviewLayerControls layers={layers} onChange={(id, checked) => setLayers(current => ({ ...current, [id]: checked }))} /><div className="mt-3 border-t border-[#e7edef] pt-3"><p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#87959d]">Base style</p><div className="grid grid-cols-2 gap-1 rounded-lg bg-[#edf4f5] p-1"><button onClick={() => setBaseStyle("muted")} className={cn("rounded-md px-2 py-1 text-[10px] font-semibold", baseStyle === "muted" ? "bg-white text-[#1c6f85] shadow-sm" : "text-[#72848f]")}>Muted</button><button onClick={() => setBaseStyle("terrain")} className={cn("rounded-md px-2 py-1 text-[10px] font-semibold", baseStyle === "terrain" ? "bg-white text-[#1c6f85] shadow-sm" : "text-[#72848f]")}>Terrain</button></div><div className="mb-2 mt-3 flex items-center justify-between text-[10px] font-medium text-[#657883]"><span>Overlay opacity</span><span>{Math.round(opacity * 100)}%</span></div><Slider value={[opacity * 100]} min={25} max={100} step={5} onValueChange={values => setOpacity((values[0] ?? 90) / 100)} aria-label="Map overlay opacity" /></div></div>}</div>
               <div className="absolute bottom-3 left-3 z-10 hidden rounded-xl border border-white/90 bg-white/95 p-2.5 shadow-lg backdrop-blur sm:block"><p className="text-[9px] font-bold tracking-[0.1em] text-[#5f737e]">{layers.redZones ? "PS191 AREA CLASSIFICATION" : "ACTIVE LEGEND"}</p>{layers.redZones ? <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-[10px] font-medium text-[#5c6e78]"><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#c62828]" /> RED (Critical)</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#e65100]" /> ORANGE (Attention required)</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#2e7d32]" /> GREEN (Lower assessed concern)</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full border border-[#8da2ac] bg-transparent" /> UNAVAILABLE</span>{layers.facilities && <span className="inline-flex items-center gap-1 border-l border-[#d0dbe0] pl-2"><i className="h-2.5 w-2.5 rounded-full bg-[#15803d]" /> Facilities (OSM)</span>}</div> : <div className="mt-1.5 flex items-center gap-2.5 text-[10px] font-medium text-[#5c6e78]"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#31825d]" /> Low</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#d3a52d]" /> Moderate</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#e66e2d]" /> High</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#bd3034]" /> Critical</span></div>}</div>
             </div>
-              {!mapLocationContext && <aside className="rounded-2xl border border-[#dbe6e9] bg-white shadow-[0_12px_30px_rgba(28,55,70,0.05)]"><div className="flex items-start justify-between border-b border-[#e7edef] p-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#1e7890]">Selected assessment area</p><h2 className="mt-1 text-lg font-bold tracking-tight text-[#193d53]">{area.name}</h2><p className="mt-0.5 text-xs text-[#71828c]">{area.district} · {area.state}</p></div><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-[#71828c]" aria-label="Close assessment panel"><X className="h-4 w-4" /></Button></div><div className="grid grid-cols-3 gap-px border-b border-[#e7edef] bg-[#e7edef]"><div className="bg-white px-3 py-3"><p className="text-[9px] font-bold uppercase text-[#819099]">Population</p><p className="mt-1 text-sm font-bold text-[#274b60]">{area.population.toLocaleString()}</p></div><div className="bg-white px-3 py-3"><p className="text-[9px] font-bold uppercase text-[#819099]">Risk</p><div className="mt-1"><RiskBadge level={analysis.riskLevel} className="px-1.5 py-0.5 text-[8px]" /></div></div><div className="bg-white px-3 py-3"><p className="text-[9px] font-bold uppercase text-[#819099]">Priority</p><div className="mt-1"><RiskBadge level={analysis.relocationPriority} className="px-1.5 py-0.5 text-[8px]" /></div></div></div><div className="p-4"><div className="mb-3 flex items-center justify-between"><p className="text-xs font-bold text-[#2a4c61]">Assessment snapshot</p><span className="rounded-md bg-[#eaf5f7] px-1.5 py-0.5 text-[9px] font-bold text-[#1c7084]">KERALA CONTEXT</span></div>{environmentQuery.data && <div className="mb-3 rounded-xl border border-[#d9e8ea] bg-[#f4faf9] p-2.5"><p className="text-[9px] font-bold uppercase tracking-[.1em] text-[#2b7585]">{environmentQuery.data.status}</p><p className="mt-1 text-[11px] font-semibold text-[#385a67]">{environmentQuery.data.temperatureC ?? "—"}°C · {environmentQuery.data.precipitationMm ?? "—"} mm current precipitation · US AQI {environmentQuery.data.usAqi ?? "—"}</p><p className="mt-1 text-[9px] leading-relaxed text-[#758b94]">{environmentQuery.data.source}</p></div>}<div className="space-y-1"><FactorBar label="Overall risk" score={analysis.overallRisk} description={`${area.primaryHazard} · analytical model`} /><FactorBar label="Hazard exposure" score={analysis.hazardExposure} description={environmentQuery.data?.status === "LIVE MODELLED ENVIRONMENTAL CONTEXT" ? `Live environmental context available · not a hazard forecast` : `Environmental context unavailable; analytical hazard review only`} /><FactorBar label="Carrying capacity" score={analysis.carryingCapacityScore} description={`${analysis.capacityStatus} service readiness`} /></div><Button disabled={rerunAnalysis.isPending} onClick={() => rerunAnalysis.mutate({ id: area.id })} variant="outline" className="mt-3 h-8 w-full rounded-lg border-[#d5e6e8] bg-[#f9fcfc] text-[11px] font-semibold text-[#416979]">{rerunAnalysis.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />} Re-run deterministic analysis</Button><div className="mt-3 rounded-xl border border-[#dce8eb] bg-[#f4f9fa] p-3"><div className="flex items-start gap-2"><Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#1d7a8e]" /><div><p className="text-[11px] font-bold text-[#2b5062]">AI/ML decision-support narrative</p><p className="mt-1 text-[10px] leading-relaxed text-[#71848e]">Grounded only in the supplied analysis results. Every output remains pending analyst review.</p></div></div>{narrative && <div className="mt-2.5 border-t border-[#d9e7e9] pt-2.5"><p className="text-[11px] font-bold text-[#315263]">{narrative.headline}</p><p className="mt-1 text-[10px] leading-relaxed text-[#667b86]">{narrative.summary}</p><p className="mt-2 text-[9px] font-bold uppercase tracking-[0.1em] text-[#17718a]">Pending analyst review</p></div>}<Button disabled={generateNarrative.isPending} onClick={() => generateNarrative.mutate({ id: area.id })} variant="outline" className="mt-3 h-8 w-full rounded-lg border-[#bcd8dc] bg-white text-[11px] font-semibold text-[#1d7187]">{generateNarrative.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Bot className="mr-1.5 h-3.5 w-3.5" />}{narrative ? "Refresh narrative" : "Generate reviewed narrative"}</Button>{generateNarrative.error && <p className="mt-2 text-[10px] text-[#b03538]">Narrative generation is temporarily unavailable. The deterministic assessment remains available.</p>}</div><div className="mt-3 flex gap-2"><Button onClick={() => generateReport.mutate({ id: area.id, narrative })} disabled={generateReport.isPending} className="h-9 flex-1 rounded-xl bg-[#173d59] text-xs font-semibold text-white hover:bg-[#0d304a]">{generateReport.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />} Generate report</Button><Button onClick={() => selectWorkspace("risk")} variant="outline" size="icon" className="h-9 w-9 rounded-xl border-[#d6e3e6]" aria-label="Open full assessment"><PanelRightOpen className="h-4 w-4" /></Button></div></div></aside>}
+              {!mapLocationContext && <aside className="rounded-2xl border border-[#dbe6e9] bg-white shadow-[0_12px_30px_rgba(28,55,70,0.05)]"><div className="flex items-start justify-between border-b border-[#e7edef] p-4"><div><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#1e7890]">Selected assessment area</p><h2 className="mt-1 text-lg font-bold tracking-tight text-[#193d53]">{area.name}</h2><p className="mt-0.5 text-xs text-[#71828c]">{area.district} · {area.state}</p></div><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-[#71828c]" aria-label="Close assessment panel"><X className="h-4 w-4" /></Button></div><div className="grid grid-cols-3 gap-px border-b border-[#e7edef] bg-[#e7edef]"><div className="bg-white px-3 py-3"><p className="text-[9px] font-bold uppercase text-[#819099]">Population</p><p className="mt-1 text-sm font-bold text-[#274b60]">{area.population.toLocaleString()}</p></div><div className="bg-white px-3 py-3"><p className="text-[9px] font-bold uppercase text-[#819099]">Risk</p><div className="mt-1"><RiskBadge level={analysis.riskLevel} className="px-1.5 py-0.5 text-[8px]" /></div></div><div className="bg-white px-3 py-3"><p className="text-[9px] font-bold uppercase text-[#819099]">Priority</p><div className="mt-1"><RiskBadge level={analysis.relocationPriority} className="px-1.5 py-0.5 text-[8px]" /></div></div></div><div className="p-4"><div className="mb-3 flex items-center justify-between"><p className="text-xs font-bold text-[#2a4c61]">Assessment snapshot</p><span className="rounded-md bg-[#eaf5f7] px-1.5 py-0.5 text-[9px] font-bold text-[#1c7084]">KERALA CONTEXT</span></div>{effectiveEnvironment && <div className="mb-3 rounded-xl border border-[#d9e8ea] bg-[#f4faf9] p-2.5"><p className="text-[9px] font-bold uppercase tracking-[.1em] text-[#2b7585]">{effectiveEnvironment.status}</p><p className="mt-1 text-[11px] font-semibold text-[#385a67]">{effectiveEnvironment.temperatureC ?? "—"}°C · {effectiveEnvironment.precipitationMm ?? "—"} mm current precipitation · US AQI {effectiveEnvironment.usAqi ?? "—"}</p><p className="mt-1 text-[9px] leading-relaxed text-[#758b94]">{effectiveEnvironment.source}</p></div>}<div className="space-y-1"><FactorBar label="Overall risk" score={analysis.overallRisk} description={`${area.primaryHazard} · analytical model`} /><FactorBar label="Hazard exposure" score={analysis.hazardExposure} description={effectiveEnvironment?.status === "LIVE MODELLED ENVIRONMENTAL CONTEXT" ? `Live environmental context available · not a hazard forecast` : `Environmental context unavailable; analytical hazard review only`} /><FactorBar label="Carrying capacity" score={analysis.carryingCapacityScore} description={`${analysis.capacityStatus} service readiness`} /></div><Button disabled={rerunAnalysis.isPending} onClick={() => rerunAnalysis.mutate({ id: area.id })} variant="outline" className="mt-3 h-8 w-full rounded-lg border-[#d5e6e8] bg-[#f9fcfc] text-[11px] font-semibold text-[#416979]">{rerunAnalysis.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />} Re-run deterministic analysis</Button><div className="mt-3 rounded-xl border border-[#dce8eb] bg-[#f4f9fa] p-3"><div className="flex items-start gap-2"><Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#1d7a8e]" /><div><p className="text-[11px] font-bold text-[#2b5062]">AI/ML decision-support narrative</p><p className="mt-1 text-[10px] leading-relaxed text-[#71848e]">Grounded only in the supplied analysis results. Every output remains pending analyst review.</p></div></div>{narrative && <div className="mt-2.5 border-t border-[#d9e7e9] pt-2.5"><p className="text-[11px] font-bold text-[#315263]">{narrative.headline}</p><p className="mt-1 text-[10px] leading-relaxed text-[#667b86]">{narrative.summary}</p><p className="mt-2 text-[9px] font-bold uppercase tracking-[0.1em] text-[#17718a]">Pending analyst review</p></div>}<Button disabled={generateNarrative.isPending} onClick={() => generateNarrative.mutate({ id: area.id })} variant="outline" className="mt-3 h-8 w-full rounded-lg border-[#bcd8dc] bg-white text-[11px] font-semibold text-[#1d7187]">{generateNarrative.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Bot className="mr-1.5 h-3.5 w-3.5" />}{narrative ? "Refresh narrative" : "Generate reviewed narrative"}</Button>{generateNarrative.error && <p className="mt-2 text-[10px] text-[#b03538]">Narrative generation is temporarily unavailable. The deterministic assessment remains available.</p>}</div><div className="mt-3 flex gap-2"><Button onClick={() => generateReport.mutate({ id: area.id, narrative })} disabled={generateReport.isPending} className="h-9 flex-1 rounded-xl bg-[#173d59] text-xs font-semibold text-white hover:bg-[#0d304a]">{generateReport.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />} Generate report</Button><Button onClick={() => selectWorkspace("risk")} variant="outline" size="icon" className="h-9 w-9 rounded-xl border-[#d6e3e6]" aria-label="Open full assessment"><PanelRightOpen className="h-4 w-4" /></Button></div></div></aside>}
 		          {indiaContextQuery.data && (workspace === "dashboard" ? (
                 <IndiaContextSidebar context={indiaContextQuery.data} onOpenKeralaAssessment={() => selectWorkspace("risk")} />
               ) : (
@@ -968,7 +1138,7 @@ export default function Home() {
                   context={indiaContextQuery.data}
                   whatIfParams={whatIfParams}
                   reportCount={reportsQuery.data?.length ?? 0}
-                  notificationsCount={notificationsQuery.data?.alerts.length ?? 0}
+                  notificationsCount={effectiveNotificationsFeed?.alerts.length ?? 0}
                   isReportPending={generateSelectedLocationReport.isPending}
                   onNavigate={selectWorkspace}
                   onSelectLocation={loc => {
@@ -1091,7 +1261,7 @@ export default function Home() {
               />
             </>
           ) : (
-            <><MetricCard label="Assessment areas" value={dashboardQuery.data.totals.habitations.toLocaleString()} detail="Within current demonstration extent" icon={MapPin} /><MetricCard label="Critical areas" value={dashboardQuery.data.totals.Critical.toLocaleString()} detail="Highest analytical risk class" icon={ShieldAlert} accent="red" /><MetricCard label="High-priority actions" value={dashboardQuery.data.totals.immediate.toLocaleString()} detail="Immediate relocation assessment" icon={CircleAlert} accent="orange" /><MetricCard label="Population exposed" value={formatHumanPopulation(dashboardQuery.data.totals.population)} detail="Scenario population across areas" icon={Users} accent="teal" /></>
+            <><MetricCard label="Assessment areas" value={effectiveDashboardData.totals.habitations.toLocaleString()} detail="Within current demonstration extent" icon={MapPin} /><MetricCard label="Critical areas" value={effectiveDashboardData.totals.Critical.toLocaleString()} detail="Highest analytical risk class" icon={ShieldAlert} accent="red" /><MetricCard label="High-priority actions" value={effectiveDashboardData.totals.immediate.toLocaleString()} detail="Immediate relocation assessment" icon={CircleAlert} accent="orange" /><MetricCard label="Population exposed" value={formatHumanPopulation(effectiveDashboardData.totals.population)} detail="Scenario population across areas" icon={Users} accent="teal" /></>
           )}</section>}
           {workspace === "dashboard" && isInsightsOpen && (
             locationInsights && indiaContextQuery.data ? (
@@ -1167,7 +1337,7 @@ export default function Home() {
                 </div>
               </section>
             ) : (
-              <section className="mt-4 grid gap-4 xl:grid-cols-[1.1fr_1fr_1fr]"><div className="rounded-2xl border border-[#dbe6e9] bg-white p-4 shadow-[0_12px_30px_rgba(28,55,70,0.04)]"><div className="flex items-start justify-between"><div><p className="text-xs font-bold text-[#284b60]">Risk distribution</p><p className="mt-1 text-[10px] text-[#7c8b93]">Scenario classification across assessment areas</p></div><SlidersHorizontal className="h-4 w-4 text-[#7c909a]" /></div><div className="mt-3 h-[174px]"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={riskDistribution} dataKey="value" nameKey="name" innerRadius={43} outerRadius={66} paddingAngle={3}>{riskDistribution.map(entry => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value: number) => [`${value} areas`, "Count"]} contentStyle={{ borderRadius: 10, border: "1px solid #e0e8eb", fontSize: 11 }} /></PieChart></ResponsiveContainer></div><div className="grid grid-cols-4 gap-1 text-center">{riskDistribution.map(item => <div key={item.name}><span className="mx-auto block h-1.5 w-1.5 rounded-full" style={{ background: item.color }} /><p className="mt-1 text-[10px] font-semibold text-[#536a77]">{item.value}</p><p className="text-[9px] text-[#89969d]">{item.name}</p></div>)}</div></div><div className="rounded-2xl border border-[#dbe6e9] bg-white p-4 shadow-[0_12px_30px_rgba(28,55,70,0.04)]"><div><p className="text-xs font-bold text-[#284b60]">Priority comparison</p><p className="mt-1 text-[10px] text-[#7c8b93]">Highest-ranked areas by relocation score</p></div><div className="mt-4 h-[205px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={dashboardQuery.data.ranked.slice(0, 5).map(item => ({ name: item.area.name.split(" ")[0], score: item.analysis.relocationScore }))} layout="vertical" margin={{ left: 0, right: 8 }}><XAxis type="number" hide domain={[0, 100]} /><YAxis type="category" dataKey="name" width={78} tick={{ fontSize: 10, fill: "#6f818b" }} axisLine={false} tickLine={false} /><Tooltip cursor={{ fill: "#f2f7f8" }} contentStyle={{ borderRadius: 10, border: "1px solid #e0e8eb", fontSize: 11 }} /><Bar dataKey="score" radius={[0, 5, 5, 0]} fill="#1d788d" barSize={13} /></BarChart></ResponsiveContainer></div></div><div className="rounded-2xl border border-[#dbe6e9] bg-white p-4 shadow-[0_12px_30px_rgba(28,55,70,0.04)]"><div className="flex items-start justify-between"><div><p className="text-xs font-bold text-[#284b60]">Environmental context</p><p className="mt-1 text-[10px] text-[#7c8b93]">Risk trend across selected priority subset</p></div><CloudRain className="h-4 w-4 text-[#438ea0]" /></div><div className="mt-4 h-[181px]"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trendData}><defs><linearGradient id="riskFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#6cb6c4" stopOpacity={0.44} /><stop offset="100%" stopColor="#6cb6c4" stopOpacity={0.03} /></linearGradient></defs><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#748791" }} /><YAxis hide domain={[0, 100]} /><Tooltip contentStyle={{ borderRadius: 10, border: "1px solid #e0e8eb", fontSize: 11 }} /><Area type="monotone" dataKey="risk" stroke="#267e93" strokeWidth={2} fill="url(#riskFill)" /></AreaChart></ResponsiveContainer></div></div></section>
+              <section className="mt-4 grid gap-4 xl:grid-cols-[1.1fr_1fr_1fr]"><div className="rounded-2xl border border-[#dbe6e9] bg-white p-4 shadow-[0_12px_30px_rgba(28,55,70,0.04)]"><div className="flex items-start justify-between"><div><p className="text-xs font-bold text-[#284b60]">Risk distribution</p><p className="mt-1 text-[10px] text-[#7c8b93]">Scenario classification across assessment areas</p></div><SlidersHorizontal className="h-4 w-4 text-[#7c909a]" /></div><div className="mt-3 h-[174px]"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={riskDistribution} dataKey="value" nameKey="name" innerRadius={43} outerRadius={66} paddingAngle={3}>{riskDistribution.map(entry => <Cell key={entry.name} fill={entry.color} />)}</Pie><Tooltip formatter={(value: number) => [`${value} areas`, "Count"]} contentStyle={{ borderRadius: 10, border: "1px solid #e0e8eb", fontSize: 11 }} /></PieChart></ResponsiveContainer></div><div className="grid grid-cols-4 gap-1 text-center">{riskDistribution.map(item => <div key={item.name}><span className="mx-auto block h-1.5 w-1.5 rounded-full" style={{ background: item.color }} /><p className="mt-1 text-[10px] font-semibold text-[#536a77]">{item.value}</p><p className="text-[9px] text-[#89969d]">{item.name}</p></div>)}</div></div><div className="rounded-2xl border border-[#dbe6e9] bg-white p-4 shadow-[0_12px_30px_rgba(28,55,70,0.04)]"><div><p className="text-xs font-bold text-[#284b60]">Priority comparison</p><p className="mt-1 text-[10px] text-[#7c8b93]">Highest-ranked areas by relocation score</p></div><div className="mt-4 h-[205px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={effectiveDashboardData.ranked.slice(0, 5).map(item => ({ name: item.area.name.split(" ")[0], score: item.analysis.relocationScore }))} layout="vertical" margin={{ left: 0, right: 8 }}><XAxis type="number" hide domain={[0, 100]} /><YAxis type="category" dataKey="name" width={78} tick={{ fontSize: 10, fill: "#6f818b" }} axisLine={false} tickLine={false} /><Tooltip cursor={{ fill: "#f2f7f8" }} contentStyle={{ borderRadius: 10, border: "1px solid #e0e8eb", fontSize: 11 }} /><Bar dataKey="score" radius={[0, 5, 5, 0]} fill="#1d788d" barSize={13} /></BarChart></ResponsiveContainer></div></div><div className="rounded-2xl border border-[#dbe6e9] bg-white p-4 shadow-[0_12px_30px_rgba(28,55,70,0.04)]"><div className="flex items-start justify-between"><div><p className="text-xs font-bold text-[#284b60]">Environmental context</p><p className="mt-1 text-[10px] text-[#7c8b93]">Risk trend across selected priority subset</p></div><CloudRain className="h-4 w-4 text-[#438ea0]" /></div><div className="mt-4 h-[181px]"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trendData}><defs><linearGradient id="riskFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#6cb6c4" stopOpacity={0.44} /><stop offset="100%" stopColor="#6cb6c4" stopOpacity={0.03} /></linearGradient></defs><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "#748791" }} /><YAxis hide domain={[0, 100]} /><Tooltip contentStyle={{ borderRadius: 10, border: "1px solid #e0e8eb", fontSize: 11 }} /><Area type="monotone" dataKey="risk" stroke="#267e93" strokeWidth={2} fill="url(#riskFill)" /></AreaChart></ResponsiveContainer></div></div></section>
             )
           )}
           {workspace === "dataset" && (
@@ -1219,10 +1389,10 @@ export default function Home() {
           {workspace === "notifications" && (
             <div data-testid="workspace-notifications-main" className="mt-4">
               <NotificationsWorkspace
-                feed={notificationsQuery.data}
-                isLoading={notificationsQuery.isLoading}
-                isRefreshing={refreshNotifications.isPending}
-                isGenerating={generateLocationNotification.isPending}
+                feed={effectiveNotificationsFeed}
+                isLoading={!effectiveNotificationsFeed && notificationsQuery.isLoading}
+                isRefreshing={refreshNotifications.isPending || isRefreshingStandaloneFeed}
+                isGenerating={generateLocationNotification.isPending || isGeneratingStandaloneAlert}
                 isCheckingLiveLocation={isLocatingGps || checkLiveCoordsAlert.isPending}
                 isOnline={isOnline}
                 canInstallApp={Boolean(installPromptEvent)}
@@ -1230,8 +1400,8 @@ export default function Home() {
                 liveLocationError={liveLocationError}
                 activeLocation={indiaLocation}
                 latestGeneratedAlert={latestGeneratedAlert}
-                onRefreshFeed={() => refreshNotifications.mutate()}
-                onGenerateCurrentLocationAlert={() => generateLocationNotification.mutate(indiaLocation)}
+                onRefreshFeed={() => void handleRefreshNotificationsFeed()}
+                onGenerateCurrentLocationAlert={() => void handleGenerateCurrentLocationAlert()}
                 onCheckLiveLocation={() => void checkUserLiveGpsAlerts(true)}
                 onInstallApp={() => void triggerInstallApp()}
                 onSelectNotification={syncAlertToDashboard}
@@ -1239,7 +1409,7 @@ export default function Home() {
             </div>
           )}
           {(workspace === "risk" || workspace === "capacity" || workspace === "relocation" || (workspace === "dashboard" && !indiaContextQuery.data)) && (
-            <section className="mt-4 rounded-2xl border border-[#dbe6e9] bg-white shadow-[0_12px_30px_rgba(28,55,70,0.04)]"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7edef] p-4"><div><p className="text-sm font-bold text-[#284b60]">{workspace === "capacity" ? (indiaContextQuery.data ? `Candidate site capacity — ${indiaContextQuery.data.location.name} (${indiaContextQuery.data.location.address?.state ?? "India"})` : "Candidate site capacity") : workspace === "risk" ? (indiaContextQuery.data ? `Hazard & Red-Zone Engine — ${indiaContextQuery.data.location.name}` : "Hazard & Red-Zone Engine") : workspace === "relocation" ? (indiaContextQuery.data ? `Relocation planning — ${indiaContextQuery.data.location.name}` : "Relocation recommendation queue") : "Priority assessment queue"}</p><p className="mt-0.5 text-[10px] text-[#7c8b93]">{indiaContextQuery.data ? `Data status: PS191 CANONICAL ENGINE · ${indiaContextQuery.data.evidenceCoverage?.label ?? "Live context"} · Updated: ${indiaContextQuery.data.environment.observedAt ?? "Live"}` : `Data status: DEMO DATA · Source: DIVA scenario dataset · Updated: ${dashboardQuery.data.updatedAt}`}</p></div></div>{workspace === "risk" && indiaContextQuery.data ? <SelectedLocationHazardDecisionPanel context={indiaContextQuery.data} /> : workspace === "relocation" && indiaContextQuery.data ? <SelectedLocationRelocationPanel context={indiaContextQuery.data} /> : workspace === "capacity" ? (indiaContextQuery.data ? <SelectedLocationCandidateCapacityTable context={indiaContextQuery.data} /> : <div className="divide-y divide-[#edf1f2]">{analysis.candidateSites.map((site) => <div key={site.id} className="grid gap-3 px-4 py-3.5 md:grid-cols-[1.3fr_.8fr_.8fr_.8fr_1.3fr]"><div><p className="text-sm font-semibold text-[#294c60]">{site.name}</p><p className="mt-0.5 text-[10px] text-[#7c8d96]">{site.constraints.join(" · ")}</p></div><div><p className="text-[9px] font-bold uppercase text-[#89979e]">Available capacity</p><p className="mt-0.5 text-xs font-bold text-[#365569]">{site.availableCapacity.toLocaleString()} / {site.capacity.toLocaleString()}</p></div><div><p className="text-[9px] font-bold uppercase text-[#89979e]">Service access</p><p className="mt-0.5 text-xs font-bold text-[#365569]">{site.serviceAccess}/100</p></div><div><p className="text-[9px] font-bold uppercase text-[#89979e]">Suitability</p><p className="mt-0.5 text-xs font-bold text-[#365569]">{site.suitability}/100</p></div><div className="flex items-center justify-between gap-3"><p className="text-xs text-[#657a85]">{site.recommendation}</p><span className="rounded-full bg-[#e7f3f2] px-2 py-1 text-xs font-bold text-[#207468]">{site.score}</span></div></div>)}</div>) : <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left"><thead className="bg-[#f7fafb]"><tr className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#82919b]"><th className="px-4 py-3">Assessment area</th><th className="px-4 py-3">Risk</th><th className="px-4 py-3">Population</th><th className="px-4 py-3">Primary driver</th><th className="px-4 py-3">Capacity</th><th className="px-4 py-3">Relocation</th><th className="px-4 py-3" /></tr></thead><tbody>{dashboardQuery.data.ranked.slice(0, 6).map(item => <tr key={item.area.id} className="border-t border-[#edf1f2] text-xs transition-colors hover:bg-[#f7fbfb]"><td className="px-4 py-3"><button onClick={() => selectArea(item.area.id)} className="font-semibold text-[#2c6076] hover:underline">{item.area.name}</button><p className="mt-0.5 text-[10px] text-[#7c8d96]">{item.area.district}</p></td><td className="px-4 py-3"><RiskBadge level={item.analysis.riskLevel} /></td><td className="px-4 py-3 font-semibold text-[#405d6d]">{item.area.population.toLocaleString()}</td><td className="px-4 py-3 text-[#667b86]">{item.analysis.riskFactors[0]?.label}</td><td className="px-4 py-3"><span className="font-semibold text-[#405d6d]">{item.analysis.carryingCapacityScore}</span><span className="text-[#87979e]"> / 100</span></td><td className="px-4 py-3"><RiskBadge level={item.analysis.relocationPriority} /></td><td className="px-4 py-3"><Button onClick={() => selectArea(item.area.id)} variant="ghost" size="icon" className="h-7 w-7 rounded-lg"><ChevronDown className="h-3.5 w-3.5 -rotate-90" /></Button></td></tr>)}</tbody></table></div>}</section>
+            <section className="mt-4 rounded-2xl border border-[#dbe6e9] bg-white shadow-[0_12px_30px_rgba(28,55,70,0.04)]"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7edef] p-4"><div><p className="text-sm font-bold text-[#284b60]">{workspace === "capacity" ? (indiaContextQuery.data ? `Candidate site capacity — ${indiaContextQuery.data.location.name} (${indiaContextQuery.data.location.address?.state ?? "India"})` : "Candidate site capacity") : workspace === "risk" ? (indiaContextQuery.data ? `Hazard & Red-Zone Engine — ${indiaContextQuery.data.location.name}` : "Hazard & Red-Zone Engine") : workspace === "relocation" ? (indiaContextQuery.data ? `Relocation planning — ${indiaContextQuery.data.location.name}` : "Relocation recommendation queue") : "Priority assessment queue"}</p><p className="mt-0.5 text-[10px] text-[#7c8b93]">{indiaContextQuery.data ? `Data status: PS191 CANONICAL ENGINE · ${indiaContextQuery.data.evidenceCoverage?.label ?? "Live context"} · Updated: ${indiaContextQuery.data.environment.observedAt ?? "Live"}` : `Data status: DEMO DATA · Source: DIVA scenario dataset · Updated: ${effectiveDashboardData.updatedAt}`}</p></div></div>{workspace === "risk" && indiaContextQuery.data ? <SelectedLocationHazardDecisionPanel context={indiaContextQuery.data} /> : workspace === "relocation" && indiaContextQuery.data ? <SelectedLocationRelocationPanel context={indiaContextQuery.data} /> : workspace === "capacity" ? (indiaContextQuery.data ? <SelectedLocationCandidateCapacityTable context={indiaContextQuery.data} /> : <div className="divide-y divide-[#edf1f2]">{analysis.candidateSites.map((site) => <div key={site.id} className="grid gap-3 px-4 py-3.5 md:grid-cols-[1.3fr_.8fr_.8fr_.8fr_1.3fr]"><div><p className="text-sm font-semibold text-[#294c60]">{site.name}</p><p className="mt-0.5 text-[10px] text-[#7c8d96]">{site.constraints.join(" · ")}</p></div><div><p className="text-[9px] font-bold uppercase text-[#89979e]">Available capacity</p><p className="mt-0.5 text-xs font-bold text-[#365569]">{site.availableCapacity.toLocaleString()} / {site.capacity.toLocaleString()}</p></div><div><p className="text-[9px] font-bold uppercase text-[#89979e]">Service access</p><p className="mt-0.5 text-xs font-bold text-[#365569]">{site.serviceAccess}/100</p></div><div><p className="text-[9px] font-bold uppercase text-[#89979e]">Suitability</p><p className="mt-0.5 text-xs font-bold text-[#365569]">{site.suitability}/100</p></div><div className="flex items-center justify-between gap-3"><p className="text-xs text-[#657a85]">{site.recommendation}</p><span className="rounded-full bg-[#e7f3f2] px-2 py-1 text-xs font-bold text-[#207468]">{site.score}</span></div></div>)}</div>) : <div className="overflow-x-auto"><table className="w-full min-w-[700px] text-left"><thead className="bg-[#f7fafb]"><tr className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#82919b]"><th className="px-4 py-3">Assessment area</th><th className="px-4 py-3">Risk</th><th className="px-4 py-3">Population</th><th className="px-4 py-3">Primary driver</th><th className="px-4 py-3">Capacity</th><th className="px-4 py-3">Relocation</th><th className="px-4 py-3" /></tr></thead><tbody>{effectiveDashboardData.ranked.slice(0, 6).map(item => <tr key={item.area.id} className="border-t border-[#edf1f2] text-xs transition-colors hover:bg-[#f7fbfb]"><td className="px-4 py-3"><button onClick={() => selectArea(item.area.id)} className="font-semibold text-[#2c6076] hover:underline">{item.area.name}</button><p className="mt-0.5 text-[10px] text-[#7c8d96]">{item.area.district}</p></td><td className="px-4 py-3"><RiskBadge level={item.analysis.riskLevel} /></td><td className="px-4 py-3 font-semibold text-[#405d6d]">{item.area.population.toLocaleString()}</td><td className="px-4 py-3 text-[#667b86]">{item.analysis.riskFactors[0]?.label}</td><td className="px-4 py-3"><span className="font-semibold text-[#405d6d]">{item.analysis.carryingCapacityScore}</span><span className="text-[#87979e]"> / 100</span></td><td className="px-4 py-3"><RiskBadge level={item.analysis.relocationPriority} /></td><td className="px-4 py-3"><Button onClick={() => selectArea(item.area.id)} variant="ghost" size="icon" className="h-7 w-7 rounded-lg"><ChevronDown className="h-3.5 w-3.5 -rotate-90" /></Button></td></tr>)}</tbody></table></div>}</section>
           )}
         </div>
         {workspace === "reports" && indiaContextQuery.data && <div className="mx-auto mt-4 max-w-[1660px]"><SelectedLocationReportAction context={indiaContextQuery.data} isPending={generateSelectedLocationReport.isPending} onDownload={() => generateSelectedLocationReport.mutate(indiaContextQuery.data!)} /></div>}
