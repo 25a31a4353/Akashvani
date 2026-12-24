@@ -53,7 +53,8 @@ describe("standaloneFallback (mobile APK & offline desktop/laptop workspace engi
     const dibrugarh = searchStandaloneIndiaLocations("dibrugarh")[0] ?? andhraPradeshDefault;
     const ctx = await buildStandaloneIndiaContext(dibrugarh);
 
-    expect(ctx.location.name.toLowerCase()).toContain("dibrugarh");
+    expect(ctx.location.displayName.toLowerCase()).toContain("dibrugarh");
+    expect(ctx.location.address?.district?.toLowerCase() ?? "").toContain("dibrugarh");
     expect(ctx.decision).toBeDefined();
     expect(ctx.decision?.hazardAssessment.tier).toBeDefined();
     expect(ctx.decision?.responsePriority.priorityLevel).toBeDefined();
