@@ -21,6 +21,7 @@ import { SosResponderDrawer } from "./SosResponderDrawer";
 import { ResqAiAssistant } from "./ResqAiAssistant";
 import type { WorkspaceId } from "@/pages/homeUi";
 import { LocationConsistencyDiagnostics } from "./LocationConsistencyDiagnostics";
+import { MobileBottomNav } from "./MobileBottomNav";
 
 function PanelHeading({ icon: Icon, children }: { icon: typeof MapPin; children: string }) {
   return <div className="flex items-center gap-2 text-[12px] font-semibold text-[#f0f6f3]"><Icon className="h-4 w-4 text-[#d9e7ec]" />{children}</div>;
@@ -351,9 +352,9 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
         <div className="mt-auto border-t border-[#203742] px-3.5 py-3 text-[9px] leading-relaxed text-[#718a92]">{tr("DIVA decision-support demonstration. Not an authoritative warning system.")}</div>
       </aside>
 
-      <main className="relative min-h-[720px] min-w-0 bg-[#0a1a20]">
+      <main className="relative h-[54dvh] min-h-[340px] min-w-0 bg-[#0a1a20] lg:h-auto lg:min-h-[720px]">
         <div className="absolute inset-0"><DivaMap data={commandData} selectedId={selectedId} onSelect={onSelectArea} layers={commandLayers} opacity={opacity} baseStyle={baseStyle} className="h-full w-full" zoomOverride={isSearchContext ? undefined : 10.2} /></div>
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2.5 p-3 sm:p-4">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2.5 pt-safe sm:gap-2.5 sm:p-4">
           <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2">
             <div className="w-full max-w-[280px]">
               <IndiaLocationSearch tone="dark" onSelect={onSelectLocation} />
@@ -422,8 +423,8 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
         <div className="pointer-events-none absolute bottom-4 left-4 z-20 hidden rounded-lg border border-[#405a63] bg-[#0b1e27]/88 px-2.5 py-2 text-[10px] text-[#c9d9dc] shadow-xl backdrop-blur-md sm:block"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: hasCanonical ? (canonicalState.hazardTier === "RED" ? "#ff3d43" : canonicalState.hazardTier === "ORANGE" ? "#ff8a20" : canonicalState.hazardTier === "GREEN" ? "#43c95b" : "#94a3b8") : "#ff3d43" }} />{isSearchContext ? (hasCanonical ? `${tr("Hazard tier")} (${trHazard(canonicalState.primaryHazard)})` : tr("Screening risk")) : `${trTier(riskLabel)} ${tr("analytical risk")}`} <strong className="text-white">{selectedSummary?.risk ?? `${risk}/100`}</strong></div><div className="mt-1 text-[9px] text-[#8da6ad]">{isSearchContext ? `${trCategory(selectedLocation.category)} · ${selectedLocation.population == null ? tr("Population unavailable") : `${formatMapMetric(selectedLocation.population)} ${tr("population reported")}`}` : `${area.primaryHazard} · ${formatMapMetric(area.population)} ${tr("people in assessment extent")}`}</div></div>
       </main>
 
-      <aside className="relative z-30 border-l border-[#203742] bg-[#071722] lg:min-h-screen overflow-y-auto">
-        <div className="flex h-full flex-col"><div className="border-b border-[#203742] p-4 sm:p-5"><div className="flex items-start gap-2.5"><div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#352873] text-[#c6b9ff]"><Bot className="h-4 w-4" /></div><div><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#b8a8ff]">{isSearchContext ? tr("Location summary") : tr("Relocation plan")}</p></div></div><h1 className="mt-6 text-[21px] font-semibold tracking-tight text-white">{selectedSummary?.title ?? `${tr("Village:")} ${area.name}`}</h1><p className="mt-1 text-[11px] text-[#8ea8af]">{selectedSummary?.subtitle ?? `${panelDistrict} · ${tr(panelState)} · DIVA-${selectedId}`}</p></div>
+      <aside className="relative z-30 -mt-3 rounded-t-3xl border-t border-[#203742] bg-[#071722] pb-24 shadow-[0_-10px_30px_rgba(0,0,0,0.45)] lg:mt-0 lg:min-h-screen lg:rounded-none lg:border-l lg:border-t-0 lg:pb-0 lg:shadow-none overflow-y-auto">
+        <div className="flex h-full flex-col"><div className="border-b border-[#203742] p-4 sm:p-5"><div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#2e4d5a] lg:hidden" /><div className="flex items-start gap-2.5"><div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#352873] text-[#c6b9ff]"><Bot className="h-4 w-4" /></div><div><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#b8a8ff]">{isSearchContext ? tr("Location summary") : tr("Relocation plan")}</p></div></div><h1 className="mt-4 text-[20px] font-semibold tracking-tight text-white lg:mt-6 lg:text-[21px]">{selectedSummary?.title ?? `${tr("Village:")} ${area.name}`}</h1><p className="mt-1 text-[11px] text-[#8ea8af]">{selectedSummary?.subtitle ?? `${panelDistrict} · ${tr(panelState)} · DIVA-${selectedId}`}</p></div>
           <div className="p-4 sm:p-5"><div className="rounded-lg border border-[#1f3741] bg-[#091b25] px-3"><MetricRow icon={ShieldAlert} label={isSearchContext ? (hasCanonical ? tr("Hazard tier") : tr("Screening risk")) : tr("Risk")} value={selectedSummary?.risk ?? `${risk}/100`} tone={hasCanonical ? (canonicalState.hazardTier === "RED" ? "red" : canonicalState.hazardTier === "ORANGE" ? "orange" : canonicalState.hazardTier === "GREEN" ? "green" : "neutral") : (risk >= 70 ? "red" : risk >= 50 ? "orange" : "green")} />{isSearchContext ? <><MetricRow icon={Users} label={tr("Population")} value={selectedSummary?.population ?? formatMapMetric(area.population)} /><MetricRow icon={CloudSun} label={tr("Current weather")} value={selectedSummary?.temperature ?? tr("Unavailable")} /><MetricRow icon={Sparkles} label={tr("Air quality")} value={selectedSummary?.airQuality ?? tr("Unavailable")} /></> : <><MetricRow icon={Users} label={tr("Population")} value={formatMapMetric(area.population)} /><MetricRow icon={Users} label={tr("Vulnerable")} value={formatMapMetric(area.vulnerablePopulation)} tone="orange" /></>}</div>
             {isSearchContext ? <div className="mt-4 rounded-lg border border-[#1f3741] bg-[#091b25] px-3"><MetricRow icon={MapPin} label={tr("Selected place")} value={trCategory(selectedLocation.category)} /><MetricRow icon={CloudSun} label={tr("Current precipitation")} value={selectedSummary?.precipitation ?? tr("Unavailable")} /><MetricRow icon={Wind} label={tr("Next-day forecast")} value={selectedSummary?.nextForecast ?? tr("Unavailable")} /><MetricRow icon={Building2} label={tr("Mapped facilities")} value={selectedSummary?.facilityCount ?? tr("Unavailable")} /></div> : <div className="mt-4 rounded-lg border border-[#1f3741] bg-[#091b25] px-3"><MetricRow icon={MapPin} label={tr("Recommended site")} value={recommendedSite?.name ?? tr("Pending")} tone="green" /><MetricRow icon={Building2} label={tr("Available capacity")} value={recommendedSite ? formatMapMetric(recommendedSite.availableCapacity) : "—"} /><MetricRow icon={ArrowRight} label={tr("Service access")} value={recommendedSite ? `${recommendedSite.serviceAccess}/100` : "—"} /><MetricRow icon={Check} label={tr("Suitability")} value={recommendedSite ? `${recommendedSite.suitability}%` : "—"} tone="green" /></div>}
             
@@ -528,7 +529,67 @@ export function MapCommandWorkspace({ data, selectedId, area, analysis, indiaLoc
           </div><div className="mt-auto border-t border-[#203742] p-4 sm:p-5">{<><Button onClick={onOpenRelocation} className="h-10 w-full rounded-md bg-[#5424d6] text-[12px] font-semibold text-white shadow-[0_8px_20px_rgba(84,36,214,0.22)] hover:bg-[#6939e3]"><ArrowRight className="mr-2 h-4 w-4" />{tr("View detailed route")}</Button>{onSelectWorkspace && <div className="mt-2 grid grid-cols-2 gap-2"><Button onClick={() => onSelectWorkspace("risk")} variant="outline" className="h-9 rounded-md border-[#304a55] bg-transparent text-[11px] font-semibold text-[#c6d7da] hover:bg-[#102a34] hover:text-white">{tr("Risk details")}</Button><Button onClick={() => onSelectWorkspace("capacity")} variant="outline" className="h-9 rounded-md border-[#304a55] bg-transparent text-[11px] font-semibold text-[#c6d7da] hover:bg-[#102a34] hover:text-white">{tr("Site capacity")}</Button></div>}<Button onClick={onGenerateReport} disabled={isReportPending} variant="outline" className="mt-2 h-10 w-full rounded-md border-[#304a55] bg-transparent text-[12px] font-semibold text-[#c6d7da] hover:bg-[#102a34] hover:text-white"><Download className="mr-2 h-4 w-4" />{isReportPending ? tr("Generating report…") : tr("Download report")}</Button></>}<button onClick={() => setIsMobileMenuOpen(false)} className="mt-3 hidden w-full text-center text-[10px] text-[#8099a1] lg:block">{tr("Map command view · analyst review required")}</button></div></div>
       </aside>
     </div>
-    {isMobileMenuOpen && <div className="fixed inset-0 z-50 bg-[#02090d]/80 lg:hidden"><aside className="h-full w-[286px] border-r border-[#294450] bg-[#071722] p-4 shadow-2xl"><div className="flex items-center justify-between border-b border-[#203742] pb-3"><div className="flex items-center gap-2"><ShieldAlert className="h-4 w-4 text-[#9ddbb0]" /><span className="text-sm font-semibold text-white">{tr("Map controls")}</span></div><Button variant="ghost" size="icon" onClick={() => setIsMobileMenuOpen(false)} className="h-8 w-8 text-[#c8d7db]" aria-label="Close map controls"><X className="h-4 w-4" /></Button></div><div className="mt-4 space-y-4"><p className="text-[10px] leading-relaxed text-[#8ea8af]">{tr("Use the desktop layout for the full region, hazard, and relocation legend. The selected location remains centered on the map.")}</p><Button onClick={onOpenDashboard} variant="outline" className="w-full border-[#35515b] text-[#d7e5e8]">{tr("Open dashboard")}</Button></div></aside></div>}
+    {isMobileMenuOpen && (
+      <div
+        className="fixed inset-0 z-50 flex items-end bg-[#02090d]/80 backdrop-blur-xs lg:hidden"
+        onClick={() => setIsMobileMenuOpen(false)}
+      >
+        <div
+          className="max-h-[80dvh] w-full overflow-y-auto rounded-t-3xl border-t border-[#294450] bg-[#071722] px-4 pb-safe pt-3 shadow-2xl"
+          onClick={event => event.stopPropagation()}
+        >
+          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#2e4d5a]" />
+          <div className="flex items-center justify-between border-b border-[#203742] pb-3">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-[#9ddbb0]" />
+              <span className="text-sm font-semibold text-white">{tr("Map controls & Workspaces")}</span>
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => setIsMobileMenuOpen(false)} className="h-8 w-8 text-[#c8d7db]" aria-label="Close map controls">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 pb-4">
+            {(
+              [
+                ["dashboard", "Dashboard"],
+                ["risk", "Risk assessment"],
+                ["capacity", "Site capacity"],
+                ["notifications", "Notification"],
+                ["relocation", "Relocation"],
+                ["whatif", "What-if simulation"],
+                ["reports", "Reports"],
+              ] as Array<[WorkspaceId, string]>
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  if (onSelectWorkspace) onSelectWorkspace(id);
+                  else if (id === "dashboard") onOpenDashboard();
+                  else if (id === "relocation") onOpenRelocation();
+                }}
+                className="flex items-center justify-between rounded-xl border border-[#1d3642] bg-[#0b1f29] px-3 py-2.5 text-left text-xs font-semibold text-[#d7e5e8]"
+              >
+                <span className="truncate">{tr(label)}</span>
+                <ArrowRight className="h-3.5 w-3.5 opacity-60" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    )}
+
+    <MobileBottomNav
+      activeWorkspace="map"
+      tone="dark"
+      onSelectWorkspace={next => {
+        if (onSelectWorkspace) onSelectWorkspace(next);
+        else if (next === "dashboard") onOpenDashboard();
+        else if (next === "relocation") onOpenRelocation();
+      }}
+      onOpenMore={() => setIsMobileMenuOpen(true)}
+    />
 
     {/* ResQ Emergency SOS Modal */}
     <SosModal

@@ -1,5 +1,5 @@
 // Akashvani Offline-First Service Worker (non-blocking, zero startup impact)
-const SHELL_CACHE = "akashvani-shell-v2";
+const SHELL_CACHE = "akashvani-shell-v3";
 const API_CACHE = "akashvani-api-v2";
 const TILE_CACHE = "akashvani-tiles-v1";
 const MAX_CACHED_TILES = 350;

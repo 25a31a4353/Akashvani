@@ -32,7 +32,12 @@
 
 :root { --radius: 0.72rem; --background: oklch(0.973 0.004 205); --foreground: oklch(0.29 0.03 235); --card: oklch(1 0 0); --card-foreground: oklch(0.29 0.03 235); --popover: oklch(1 0 0); --popover-foreground: oklch(0.29 0.03 235); --primary: oklch(0.37 0.07 232); --primary-foreground: oklch(0.99 0 0); --secondary: oklch(0.95 0.009 210); --secondary-foreground: oklch(0.34 0.04 230); --muted: oklch(0.95 0.007 210); --muted-foreground: oklch(0.54 0.025 225); --accent: oklch(0.94 0.025 201); --accent-foreground: oklch(0.32 0.06 220); --destructive: oklch(0.55 0.19 25); --destructive-foreground: oklch(0.99 0 0); --border: oklch(0.9 0.01 205); --input: oklch(0.9 0.01 205); --ring: oklch(0.58 0.09 210); }
 
-@layer base { * { @apply border-border outline-ring/50; } body { @apply bg-background text-foreground; font-family: "Inter", ui-sans-serif, system-ui, sans-serif; } button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [type="button"]:not(:disabled), [type="submit"]:not(:disabled), [type="reset"]:not(:disabled), a[href], select:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled) { @apply cursor-pointer; } }
+@layer base { * { @apply border-border outline-ring/50; -webkit-tap-highlight-color: transparent; } html, body { overscroll-behavior-y: contain; } body { @apply bg-background text-foreground; font-family: "Inter", ui-sans-serif, system-ui, sans-serif; } button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [type="button"]:not(:disabled), [type="submit"]:not(:disabled), [type="reset"]:not(:disabled), a[href], select:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled) { @apply cursor-pointer; } }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.pb-safe { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+.pt-safe { padding-top: env(safe-area-inset-top); }
 
 @media (prefers-reduced-motion: no-preference) { button, a { transition: transform 160ms cubic-bezier(0.23,1,0.32,1), background-color 160ms ease, color 160ms ease, border-color 160ms ease; } button:active { transform: scale(0.97); } }
 
@@ -47,6 +52,6 @@ main:has(section[data-diva-workspace="risk"]) aside[class*="bcdde3"] { display: 
 .map-command-workspace [data-testid="india-gis-map"] { cursor: grab; }
 .map-command-workspace [data-testid="india-gis-map"]:active { cursor: grabbing; }
 @media (max-width: 1023px) {
-  .map-command-workspace main { min-height: 640px; }
+  .map-command-workspace main { min-height: 50dvh; }
   .map-command-workspace > div { min-height: 100dvh; }
 }

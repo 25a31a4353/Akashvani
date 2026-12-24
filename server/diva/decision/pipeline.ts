@@ -97,12 +97,12 @@ export async function computeCanonicalDecision(
     preloadedFacilities && preloadedFacilities.length > 0
       ? preloadedFacilities
       : discoverFacilitiesSync(
-          originHab.latitude,
-          originHab.longitude,
-          isStateScope ? 250 : radiusKm,
-          stateCode,
-          isStateScope
-        );
+        originHab.latitude,
+        originHab.longitude,
+        isStateScope ? 250 : radiusKm,
+        stateCode,
+        isStateScope
+      );
 
   const isGreenBaseline = hazardAssessment.tier === "GREEN";
   const capacityAssessment = evaluateCapacity(
@@ -115,86 +115,86 @@ export async function computeCanonicalDecision(
   // For GREEN baseline locations, relocation is NOT required — 0 unnecessary routes, 0 fake destinations.
   const relocationAssessment = isGreenBaseline
     ? {
-        candidateStatus: "NO_CANDIDATE" as const,
-        bestCandidate: null,
-        destinationSafety: {
-          destinationName: "Relocation Not Required",
-          destinationInsideHazard: false,
-          destinationHazardTier: "LOW" as const,
-          destinationHazardScore: hazardAssessment.compositeHazardScore,
-          destinationSafetyStatus: "SAFE" as const,
-          checkDetails: "GREEN classification — baseline monitoring only; relocation is not required.",
-        },
-        conditionalAlternatives: [],
-        facilitiesWithHazardConflict: [],
-        nearestFacilities: facilities.slice(0, 5),
-        rationale: "Relocation not required for GREEN classification; 0 unnecessary evacuation routes generated.",
-      }
+      candidateStatus: "NO_CANDIDATE" as const,
+      bestCandidate: null,
+      destinationSafety: {
+        destinationName: "Relocation Not Required",
+        destinationInsideHazard: false,
+        destinationHazardTier: "LOW" as const,
+        destinationHazardScore: hazardAssessment.compositeHazardScore,
+        destinationSafetyStatus: "SAFE" as const,
+        checkDetails: "GREEN classification — baseline monitoring only; relocation is not required.",
+      },
+      conditionalAlternatives: [],
+      facilitiesWithHazardConflict: [],
+      nearestFacilities: facilities.slice(0, 5),
+      rationale: "Relocation not required for GREEN classification; 0 unnecessary evacuation routes generated.",
+    }
     : selectSafeHaven(facilities, hazardAssessment.primaryHazard);
 
   // 7. Accessibility Assessment
   const bestCandidate = relocationAssessment.bestCandidate;
   const accessibilityAssessment = isGreenBaseline
     ? {
-        status: "ACCESSIBLE" as const,
-        roadAccessVerified: false,
-        evidence: "UNAVAILABLE" as const,
-        obstaclesIdentified: [],
-        travelTimeMinutes: null,
-        accessibilityScore: 0,
-        notes: "Relocation not required under GREEN baseline conditions.",
-      }
+      status: "ACCESSIBLE" as const,
+      roadAccessVerified: false,
+      evidence: "UNAVAILABLE" as const,
+      obstaclesIdentified: [],
+      travelTimeMinutes: null,
+      accessibilityScore: 0,
+      notes: "Relocation not required under GREEN baseline conditions.",
+    }
     : {
-        status: (bestCandidate ? "ACCESSIBLE" : "CONSTRAINED") as "ACCESSIBLE" | "CONSTRAINED" | "UNAVAILABLE",
-        roadAccessVerified: Boolean(bestCandidate?.routeDistanceKm),
-        evidence: (bestCandidate?.distanceType === "ROAD_NETWORK" ? "ROAD_NETWORK" : "STRAIGHT_LINE_PROXY") as any,
-        obstaclesIdentified: (terrain?.slopeDegrees ?? 0) >= 20 ? ["Steep hill gradient (>20° slope)"] : [],
-        travelTimeMinutes: bestCandidate?.estimatedTravelTimeMinutes ?? null,
-        accessibilityScore: bestCandidate ? 5 : 12,
-        notes: bestCandidate
-          ? `Facility is ${bestCandidate.routeDistanceKm ?? bestCandidate.straightLineDistanceKm} km from origin settlement.`
-          : "No accessible facility found within search perimeter.",
-      };
+      status: (bestCandidate ? "ACCESSIBLE" : "CONSTRAINED") as "ACCESSIBLE" | "CONSTRAINED" | "UNAVAILABLE",
+      roadAccessVerified: Boolean(bestCandidate?.routeDistanceKm),
+      evidence: (bestCandidate?.distanceType === "ROAD_NETWORK" ? "ROAD_NETWORK" : "STRAIGHT_LINE_PROXY") as any,
+      obstaclesIdentified: (terrain?.slopeDegrees ?? 0) >= 20 ? ["Steep hill gradient (>20° slope)"] : [],
+      travelTimeMinutes: bestCandidate?.estimatedTravelTimeMinutes ?? null,
+      accessibilityScore: bestCandidate ? 5 : 12,
+      notes: bestCandidate
+        ? `Facility is ${bestCandidate.routeDistanceKm ?? bestCandidate.straightLineDistanceKm} km from origin settlement.`
+        : "No accessible facility found within search perimeter.",
+    };
 
   // 8. Road Routing Engine (OSRM + Validation + Fallback Gating)
   const routingAssessment = isGreenBaseline
     ? {
-        status: "ROAD_ROUTING_UNAVAILABLE" as const,
-        origin: {
-          name: originHab.name,
-          latitude: originHab.latitude,
-          longitude: originHab.longitude,
-        },
-        destination: null,
-        isRoadRoute: false,
-        routeCoordinates: [] as [number, number][],
-        distanceKm: null,
-        durationMinutes: null,
-        validation: {
-          geometryExists: false,
-          originProximityValid: false,
-          destinationProximityValid: false,
-          positiveDistanceDuration: false,
-          coordinatesValid: false,
-        },
-        displayBadge: "RELOCATION NOT REQUIRED (GREEN BASELINE)",
-        sourceNote: "GREEN classification: relocation is not required and 0 evacuation routes are generated.",
-      }
+      status: "ROAD_ROUTING_UNAVAILABLE" as const,
+      origin: {
+        name: originHab.name,
+        latitude: originHab.latitude,
+        longitude: originHab.longitude,
+      },
+      destination: null,
+      isRoadRoute: false,
+      routeCoordinates: [] as [number, number][],
+      distanceKm: null,
+      durationMinutes: null,
+      validation: {
+        geometryExists: false,
+        originProximityValid: false,
+        destinationProximityValid: false,
+        positiveDistanceDuration: false,
+        coordinatesValid: false,
+      },
+      displayBadge: "RELOCATION NOT REQUIRED (GREEN BASELINE)",
+      sourceNote: "GREEN classification: relocation is not required and 0 evacuation routes are generated.",
+    }
     : await evaluateRoadRoute(
-        {
-          name: originHab.name,
-          latitude: originHab.latitude,
-          longitude: originHab.longitude,
-        },
-        bestCandidate
-          ? {
-              name: bestCandidate.name,
-              latitude: bestCandidate.latitude,
-              longitude: bestCandidate.longitude,
-              role: bestCandidate.facilityRole,
-            }
-          : null
-      );
+      {
+        name: originHab.name,
+        latitude: originHab.latitude,
+        longitude: originHab.longitude,
+      },
+      bestCandidate
+        ? {
+          name: bestCandidate.name,
+          latitude: bestCandidate.latitude,
+          longitude: bestCandidate.longitude,
+          role: bestCandidate.facilityRole,
+        }
+        : null
+    );
 
   // Sync verified road route distance/time back into accessibility & bestCandidate
   if (routingAssessment.isRoadRoute && routingAssessment.distanceKm !== null) {
@@ -344,22 +344,22 @@ export async function computeCanonicalDecision(
       hazardAssessment.tier === "RED"
         ? `IMMEDIATE ACTION REQUIRED: Critical ${hazardAssessment.primaryHazard} Hazard`
         : hazardAssessment.tier === "ORANGE"
-        ? `ELEVATED ALERT: High ${hazardAssessment.primaryHazard} Exposure`
-        : `ROUTINE MONITORING: ${hazardAssessment.primaryHazard} Baseline Conditions`,
+          ? `ELEVATED ALERT: High ${hazardAssessment.primaryHazard} Exposure`
+          : `ROUTINE MONITORING: ${hazardAssessment.primaryHazard} Baseline Conditions`,
     actionItems:
       hazardAssessment.tier === "RED"
         ? [
-            `Initiate evacuation of exposed habitations in ${location.name} to ${bestCandidate?.name || "designated safe shelter"}.`,
-            `Dispatch emergency response teams along verified road corridor (${routingAssessment.distanceKm ?? "—"} km).`,
-            `Coordinate with local DDMA for rapid shelter bed capacity auditing.`,
-          ]
+          `Initiate evacuation of exposed habitations in ${location.name} to ${bestCandidate?.name || "designated safe shelter"}.`,
+          `Dispatch emergency response teams along verified road corridor (${routingAssessment.distanceKm ?? "—"} km).`,
+          `Coordinate with local DDMA for rapid shelter bed capacity auditing.`,
+        ]
         : hazardAssessment.tier === "ORANGE"
-        ? [
+          ? [
             `Maintain active vigilance on CWC gauges and IMD nowcast updates.`,
             `Pre-position relief resources at ${bestCandidate?.name || "nearby facilities"}.`,
             `Alert vulnerable habitations along riverine/hill corridors.`,
           ]
-        : [
+          : [
             `Continue baseline multi-hazard monitoring.`,
             `Verify emergency facility registry readiness.`,
           ],

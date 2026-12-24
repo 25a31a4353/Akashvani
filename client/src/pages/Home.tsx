@@ -51,7 +51,8 @@ import {
   isStandaloneMobileOrOffline,
   searchStandaloneIndiaLocations,
 } from "@/lib/standaloneFallback";
-import { BarChart3, Bell, Bot, Building2, ChevronDown, CircleAlert, CloudRain, Database, Download, FileText, Filter, FlaskConical, History, Layers3, Loader2, MapPin, Menu, MoreHorizontal, PanelRightOpen, Radio, Search, ShieldAlert, SlidersHorizontal, Smartphone, Sparkles, Upload, Users, WifiOff, X } from "lucide-react";
+import { BarChart3, Bell, Bot, Building2, ChevronDown, CircleAlert, CloudRain, Crosshair, Database, Download, FileText, Filter, FlaskConical, History, Layers3, Loader2, MapPin, Menu, MoreHorizontal, PanelRightOpen, Radio, Search, ShieldAlert, SlidersHorizontal, Smartphone, Sparkles, Upload, Users, WifiOff, X } from "lucide-react";
+import { MobileBottomNav } from "@/components/diva/MobileBottomNav";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { LanguageSelector } from "@/components/LanguageSelector";
@@ -880,20 +881,24 @@ export default function Home() {
   const locationInsights = indiaContextQuery.data ? computeLocationInsightsCharts(indiaContextQuery.data, language) : null;
 
   return <div className="min-h-screen bg-[#f4f7f8] text-[#173347]">
-    <header className="sticky top-0 z-40 border-b border-[#e0e8eb] bg-[#fbfcfc]/95 backdrop-blur">
-      <div className="flex h-[68px] items-center gap-4 px-4 lg:px-6">
-        <div className="flex shrink-0 items-center gap-2.5">
+    <header className="sticky top-0 z-40 border-b border-[#e0e8eb] bg-[#fbfcfc]/95 pt-safe backdrop-blur-xl">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 lg:h-[68px] lg:flex-nowrap lg:gap-4 lg:px-6 lg:py-0">
+        <div className="order-1 flex shrink-0 items-center gap-2.5">
           <img
             src="/resq-logo.png"
-            alt="ResQ Logo"
-            className="h-10 w-10 rounded-xl object-contain bg-white p-0.5 shadow-[0_4px_12px_rgba(22,60,88,0.18)] ring-1 ring-[#163c58]/10"
+            alt="Akashvani ResQ Logo"
+            className="h-9 w-9 rounded-xl object-contain bg-white p-0.5 shadow-[0_4px_12px_rgba(22,60,88,0.18)] ring-1 ring-[#163c58]/10 lg:h-10 lg:w-10"
           />
-          <div className="hidden sm:block">
-            <p className="text-base font-bold leading-tight tracking-tight text-[#15384f]">ResQ</p>
+          <div>
+            <p className="text-sm font-extrabold leading-tight tracking-tight text-[#15384f] lg:text-base">
+              <span className="lg:hidden">Akashvani</span>
+              <span className="hidden lg:inline">ResQ</span>
+            </p>
             <p className="text-[9px] font-medium tracking-wide text-[#6c8691]">{tr("Safer Communities")}</p>
           </div>
         </div>
-        <div ref={headerSearchRef} className="relative mx-auto w-full max-w-[510px]">
+        <div ref={headerSearchRef} className="relative order-3 flex w-full basis-full items-center gap-2 lg:order-2 lg:mx-auto lg:w-full lg:max-w-[510px] lg:basis-auto">
+          <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#84949d]" />
           <Input
             value={search}
@@ -942,7 +947,7 @@ export default function Home() {
               }
             }}
             placeholder={tr("Search India: state, district, city, or area")}
-            className="h-10 rounded-xl border-[#dce6e9] bg-[#f6f9fa] pl-9 pr-8 text-sm shadow-none focus-visible:ring-[#4894a5]"
+            className="h-9 rounded-2xl border-[#dce6e9] bg-[#f2f7f8] pl-9 pr-8 text-sm shadow-none focus-visible:ring-[#4894a5] lg:h-10 lg:rounded-xl lg:bg-[#f6f9fa]"
             aria-label="Search assessment areas"
           />
           {search.length > 0 && (
@@ -1014,8 +1019,21 @@ export default function Home() {
               )}
             </div>
           )}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => void checkUserLiveGpsAlerts(true)}
+            disabled={isLocatingGps || checkLiveCoordsAlert.isPending}
+            className="h-9 w-9 shrink-0 rounded-2xl border-[#cde0e4] bg-[#eff8fa] text-[#16677e] lg:hidden"
+            aria-label="Check Live GPS Alert"
+            title="Live GPS Hazard Check"
+          >
+            {isLocatingGps ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crosshair className="h-4 w-4" />}
+          </Button>
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="order-2 ml-auto flex items-center gap-1.5 lg:order-3 lg:gap-2">
           {!isOnline && (
             <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-900">
               <WifiOff className="h-3 w-3" />
@@ -1029,7 +1047,7 @@ export default function Home() {
             size="sm"
             onClick={triggerInstallApp}
             data-testid="header-install-app-btn"
-            className="h-9 gap-1.5 rounded-xl border-[#c8dfe4] bg-white text-xs font-semibold text-[#15384f] hover:bg-[#edf6f8]"
+            className="hidden h-9 gap-1.5 rounded-xl border-[#c8dfe4] bg-white text-xs font-semibold text-[#15384f] hover:bg-[#edf6f8] md:inline-flex"
             title="Install Akashvani Mobile App"
           >
             <Smartphone className="h-3.5 w-3.5 text-[#1d788d]" />
@@ -1045,7 +1063,7 @@ export default function Home() {
             variant="outline"
             size="sm"
             onClick={() => setIsAiAssistantOpen(true)}
-            className="h-9 gap-1.5 rounded-xl border-[#c8dfe4] bg-[#eff7f9] text-xs font-bold text-[#155a70] hover:bg-[#dff0f3] hover:text-[#0e4354] shadow-sm"
+            className="h-8 gap-1 rounded-xl border-[#c8dfe4] bg-[#eff7f9] px-2 text-xs font-bold text-[#155a70] hover:bg-[#dff0f3] hover:text-[#0e4354] shadow-sm lg:h-9 lg:gap-1.5 lg:px-3"
             title="Ask ResQ AI Assistant about this location"
           >
             <Bot className="h-4 w-4 text-[#1a7a92]" />
@@ -1058,7 +1076,7 @@ export default function Home() {
             variant="outline"
             size="sm"
             onClick={() => setIsResponderDrawerOpen(true)}
-            className="h-9 gap-1.5 rounded-xl border-[#dbe5e8] bg-white text-xs font-semibold text-[#456473] hover:bg-[#f2f7f8]"
+            className="hidden h-9 gap-1.5 rounded-xl border-[#dbe5e8] bg-white text-xs font-semibold text-[#456473] hover:bg-[#f2f7f8] sm:inline-flex"
             title="View SOS Dispatches (Responder View)"
           >
             <Radio className="h-3.5 w-3.5 text-[#e11d48]" />
@@ -1070,25 +1088,216 @@ export default function Home() {
             data-testid="header-sos-btn"
             size="sm"
             onClick={() => setIsSosOpen(true)}
-            className="h-9 gap-1.5 rounded-xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-700 hover:to-rose-800 text-white font-black text-xs shadow-md shadow-red-500/25 animate-pulse"
+            className="h-8 gap-1 rounded-xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-700 hover:to-rose-800 px-2.5 text-white font-black text-xs shadow-md shadow-red-500/25 animate-pulse lg:h-9 lg:gap-1.5 lg:px-3"
             title="Trigger Emergency SOS"
           >
             <span className="h-2 w-2 rounded-full bg-white" />
             {t.sosButton}
           </Button>
 
-          <Button variant="outline" size="icon" onClick={() => setIsMobileNavOpen(true)} className="h-9 w-9 rounded-xl border-[#dbe5e8] bg-white text-[#476574] lg:hidden" aria-label="Open navigation"><Menu className="h-4 w-4" /></Button>
+          <Button variant="outline" size="icon" onClick={() => setIsMobileNavOpen(true)} className="hidden h-9 w-9 rounded-xl border-[#dbe5e8] bg-white text-[#476574]" aria-label="Open navigation"><Menu className="h-4 w-4" /></Button>
           <Button variant="outline" size="icon" onClick={() => setIsMoreOpen(current => !current)} className="hidden h-9 w-9 rounded-xl border-[#dbe5e8] bg-white text-[#476574] sm:inline-flex" aria-label="More options"><MoreHorizontal className="h-4 w-4" /></Button>
         </div>
       </div>
     </header>
-    {isMobileNavOpen && <div className="fixed inset-0 z-50 bg-[#15384f]/35 lg:hidden" role="dialog" aria-label={tr("Navigation menu")}><aside className="h-full w-[286px] bg-white p-4 shadow-2xl"><div className="flex items-center justify-between border-b border-[#e5edef] pb-3"><p className="text-sm font-bold text-[#274a60]">{tr("Decision support")}</p><Button variant="ghost" size="icon" onClick={() => setIsMobileNavOpen(false)} aria-label="Close navigation"><X className="h-4 w-4" /></Button></div><nav className="mt-4 space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" /><span className="flex-1">{tr(item.label)}</span>{item.id === "notifications" && effectiveNotificationsFeed?.alerts.length ? <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold text-[#991b1b]">{effectiveNotificationsFeed.alerts.length}</span> : null}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium", workspace === item.id ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className="h-[17px] w-[17px]" />{tr(item.label)}</button>; })}</div>}</div></nav></aside></div>}
+    {isMobileNavOpen && (
+      <div
+        className="fixed inset-0 z-50 flex items-end bg-[#15384f]/45 backdrop-blur-xs lg:hidden"
+        role="dialog"
+        aria-label={tr("Navigation menu")}
+        onClick={() => setIsMobileNavOpen(false)}
+      >
+        <div
+          className="max-h-[84dvh] w-full overflow-y-auto rounded-t-3xl border-t border-[#d8e6ea] bg-white px-4 pb-safe pt-3 shadow-2xl"
+          onClick={event => event.stopPropagation()}
+        >
+          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#cbd9df]" />
+          <div className="flex items-center justify-between border-b border-[#e5edef] pb-3">
+            <div className="flex items-center gap-2.5">
+              <img src="/resq-logo.png" alt="Akashvani" className="h-8 w-8 rounded-lg border border-[#dce8eb] object-contain p-0.5" />
+              <div>
+                <p className="text-sm font-bold text-[#15384f]">Akashvani — {tr("Workspaces")}</p>
+                <p className="text-[10px] text-[#6d8590]">{indiaLocation.name}</p>
+              </div>
+            </div>
+            <Button variant="ghost" size="icon" onClick={() => setIsMobileNavOpen(false)} aria-label="Close navigation"><X className="h-4 w-4" /></Button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => { setIsMobileNavOpen(false); void checkUserLiveGpsAlerts(true); }}
+              className="flex flex-col items-center gap-1 rounded-2xl border border-[#cce3e9] bg-[#eef8fa] p-2.5 text-[11px] font-bold text-[#145e74]"
+            >
+              <Crosshair className="h-4 w-4" />
+              <span>{tr("Live GPS")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setIsMobileNavOpen(false); setIsResponderDrawerOpen(true); }}
+              className="flex flex-col items-center gap-1 rounded-2xl border border-[#f2d0d7] bg-[#fff4f6] p-2.5 text-[11px] font-bold text-[#b42343]"
+            >
+              <Radio className="h-4 w-4" />
+              <span>{tr("Dispatches")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setIsMobileNavOpen(false); void triggerInstallApp(); }}
+              className="flex flex-col items-center gap-1 rounded-2xl border border-[#d6e7ea] bg-[#f7fbfc] p-2.5 text-[11px] font-bold text-[#2b5466]"
+            >
+              <Smartphone className="h-4 w-4" />
+              <span>{tr("App Info")}</span>
+            </button>
+          </div>
+
+          <nav className="mt-4 space-y-4 pb-4">
+            <div>
+              <p className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {primaryNavigation.map(item => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left text-xs font-semibold",
+                        workspace === item.id
+                          ? "border-[#7ec0ce] bg-[#eaf5f7] text-[#17627d]"
+                          : "border-[#e7eff1] bg-[#fafcfd] text-[#455e6c]"
+                      )}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate flex-1">{tr(item.label)}</span>
+                      {item.id === "notifications" && effectiveNotificationsFeed?.alerts.length ? (
+                        <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[9px] font-bold text-[#991b1b]">
+                          {effectiveNotificationsFeed.alerts.length}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <p className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("More workspaces")}</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {secondaryNavigation.map(item => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => { selectWorkspace(item.id); setIsMobileNavOpen(false); }}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left text-xs font-semibold",
+                        workspace === item.id
+                          ? "border-[#7ec0ce] bg-[#eaf5f7] text-[#17627d]"
+                          : "border-[#e7eff1] bg-[#fafcfd] text-[#455e6c]"
+                      )}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{tr(item.label)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </nav>
+        </div>
+      </div>
+    )}
     {isMoreOpen && <div className="fixed right-4 top-[62px] z-50 w-56 rounded-xl border border-[#dce7ea] bg-white p-2 shadow-xl"><button onClick={() => { selectWorkspace("reports"); setIsMoreOpen(false); }} className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#315a6c] hover:bg-[#f2f8f9]">{tr("Open persistent reports")}</button><button onClick={() => { setIndiaLocation(resolveIndiaLocationFromSearch("")); window.history.replaceState(null, "", window.location.pathname); setLocationNotice(null); selectWorkspace("map"); setIsMoreOpen(false); }} className="mt-1 w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#315a6c] hover:bg-[#f2f8f9]">{tr("Reset India location")}</button></div>}
     <div className="flex min-h-[calc(100vh-68px)]">
       <aside className="hidden w-[232px] shrink-0 border-r border-[#e0e8eb] bg-[#fbfcfc] p-3 lg:block"><div className="px-3 pb-3 pt-2"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#8a99a2]">{tr("Decision support")}</p></div><nav className="space-y-1"><p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8a99a2]">{tr("Start here")}</p>{primaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} /><span className="flex-1">{tr(item.label)}</span>{item.id === "notifications" && effectiveNotificationsFeed?.alerts.length ? <span className="rounded-full bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold text-[#991b1b]">{effectiveNotificationsFeed.alerts.length}</span> : null}</button>; })}<div className="mt-4 border-t border-[#e5edef] pt-3"><button type="button" onClick={() => setIsWorkspaceMenuOpen(current => !current)} aria-expanded={isWorkspaceMenuOpen} className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#526b79] hover:bg-[#f0f5f6]"><span>{tr("More workspaces")}</span><ChevronDown className={cn("h-4 w-4 transition-transform", isWorkspaceMenuOpen && "rotate-180")} /></button>{isWorkspaceMenuOpen && <div className="mt-1 space-y-1">{secondaryNavigation.map(item => { const Icon = item.icon; const active = workspace === item.id; return <button key={item.id} onClick={() => selectWorkspace(item.id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors", active ? "bg-[#eaf5f7] text-[#17627d]" : "text-[#526b79] hover:bg-[#f0f5f6]")}><Icon className={cn("h-[17px] w-[17px]", active && "text-[#1d7891]")} />{tr(item.label)}</button>; })}</div>}</div></nav><div className="mt-7 rounded-xl border border-[#e1ebed] bg-[#f3f8f8] p-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#dceff0] text-[#1c7381]"><Sparkles className="h-3.5 w-3.5" /></span><div><p className="text-xs font-bold text-[#315263]">{tr("Analyst review")}</p><p className="text-[10px] text-[#718995]">{tr("AI narratives remain reviewable")}</p></div></div></div><div className="mt-auto px-3 pt-8 text-[10px] leading-relaxed text-[#84949d]">{tr("DIVA is a decision-support demonstration. It does not represent authoritative hazard information.")}</div></aside>
-      <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-5">
+      <main className="min-w-0 flex-1 p-3 pb-24 sm:p-4 sm:pb-24 lg:p-5 lg:pb-6">
         <div className="mx-auto max-w-[1660px]">{locationNotice && <div role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-[#ead6a3] bg-[#fff8e7] px-3 py-2 text-[11px] font-medium text-[#795c16]"><CircleAlert className="h-4 w-4 shrink-0" />{locationNotice}</div>}
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#1f788d]">{tr(workspaceSectionLabel(workspace))}</p><h1 className="mt-1 text-xl font-bold tracking-tight text-[#15384f] sm:text-2xl">{tr(workspaceTitle(workspace))}</h1></div><div className="flex items-center gap-2"><span className="hidden rounded-lg border border-[#dce8eb] bg-white px-2.5 py-1.5 text-[10px] font-medium text-[#748792] sm:inline-flex">{tr("Updated")} {language === "hi" ? "geoBoundaries ADM2 सीमा · जनगणना 2011" : language === "te" ? "geoBoundaries ADM2 సరిహద్దు · జనాభా లెక్కలు 2011" : mapData.updatedAt}</span>{workspace === "dashboard" && <Button variant="outline" onClick={() => setIsInsightsOpen(current => !current)} className={cn("h-9 rounded-xl border-[#d5e2e5] bg-white text-xs font-semibold text-[#36566a]", isInsightsOpen && "bg-[#e9f5f6] text-[#146079]")}><SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> {isInsightsOpen ? tr("Hide insights") : tr("Show insights")}</Button>}<Button variant="outline" onClick={() => setIsFilterOpen(!isFilterOpen)} className={cn("h-9 rounded-xl border-[#d5e2e5] bg-white text-xs font-semibold text-[#36566a]", isFilterOpen && "bg-[#e9f5f6] text-[#146079]")}><Filter className="mr-1.5 h-3.5 w-3.5" /> {tr("Filter areas")}</Button></div></div>
+          {workspace === "dashboard" && indiaContextQuery.data && (
+            <section
+              data-testid="mobile-live-hero"
+              className="mb-3.5 rounded-3xl bg-gradient-to-br from-[#113347] via-[#15455d] to-[#1a6277] p-4 text-white shadow-[0_14px_30px_rgba(16,52,72,0.22)] lg:hidden"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9ad8e6]">
+                    {indiaContextQuery.data.location.address.district ?? trCategory(indiaContextQuery.data.location.category)} · {tr(indiaContextQuery.data.location.address.state ?? "India")}
+                  </p>
+                  <h2 className="mt-0.5 truncate text-lg font-extrabold tracking-tight">
+                    {indiaContextQuery.data.location.name}
+                  </h2>
+                </div>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide",
+                    canonicalState.hazardTier === "RED"
+                      ? "bg-[#ef4444] text-white"
+                      : canonicalState.hazardTier === "ORANGE"
+                      ? "bg-[#f97316] text-white"
+                      : canonicalState.hazardTier === "GREEN"
+                      ? "bg-[#22c55e] text-white"
+                      : "bg-white/20 text-white"
+                  )}
+                >
+                  {trTier(canonicalState.hazardTier)} {canonicalDecision ? `${canonicalDecision.hazardAssessment.compositeHazardScore}/100` : ""}
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-[#dceff4]">
+                <span className="rounded-lg bg-white/12 px-2 py-1 font-semibold">
+                  {canonicalDecision ? trHazard(canonicalDecision.hazardAssessment.primaryHazard) : indiaContextQuery.data.screening.riskLevel}
+                </span>
+                <span className="rounded-lg bg-white/12 px-2 py-1">
+                  {indiaContextQuery.data.environment.temperatureC != null
+                    ? `${Math.round(indiaContextQuery.data.environment.temperatureC)}°C`
+                    : tr("Offline weather")}
+                  {indiaContextQuery.data.environment.precipitationMm != null
+                    ? ` · ${indiaContextQuery.data.environment.precipitationMm.toFixed(1)} mm`
+                    : ""}
+                </span>
+                {canonicalDecision && (
+                  <span className="rounded-lg bg-white/12 px-2 py-1">
+                    {tr("Priority")}: {trTier(canonicalDecision.responsePriority.priorityLevel)}
+                  </span>
+                )}
+              </div>
+
+              <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => void checkUserLiveGpsAlerts(true)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-[11px] font-bold text-[#143d52] shadow-sm"
+                >
+                  <Crosshair className="h-3.5 w-3.5 text-[#0f6b82]" />
+                  <span>{isLocatingGps ? tr("Locating…") : tr("My GPS Alert")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectWorkspace("map")}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-[11px] font-semibold text-white"
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span>{tr("Full Map")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectWorkspace("notifications")}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-[11px] font-semibold text-white"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>{tr("Top 20 Alerts")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectWorkspace("capacity")}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-[11px] font-semibold text-white"
+                >
+                  <Building2 className="h-3.5 w-3.5" />
+                  <span>{tr("Shelters")}</span>
+                </button>
+              </div>
+            </section>
+          )}
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2 lg:mb-4 lg:gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#1f788d]">{tr(workspaceSectionLabel(workspace))}</p><h1 className="mt-0.5 text-lg font-bold tracking-tight text-[#15384f] sm:text-2xl">{tr(workspaceTitle(workspace))}</h1></div><div className="flex items-center gap-2"><span className="hidden rounded-lg border border-[#dce8eb] bg-white px-2.5 py-1.5 text-[10px] font-medium text-[#748792] sm:inline-flex">{tr("Updated")} {language === "hi" ? "geoBoundaries ADM2 सीमा · जनगणना 2011" : language === "te" ? "geoBoundaries ADM2 సరిహద్దు · జనాభా లెక్కలు 2011" : mapData.updatedAt}</span>{workspace === "dashboard" && <Button variant="outline" onClick={() => setIsInsightsOpen(current => !current)} className={cn("h-8 rounded-xl border-[#d5e2e5] bg-white px-2.5 text-xs font-semibold text-[#36566a] lg:h-9 lg:px-3", isInsightsOpen && "bg-[#e9f5f6] text-[#146079]")}><SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> {isInsightsOpen ? tr("Hide insights") : tr("Show insights")}</Button>}<Button variant="outline" onClick={() => setIsFilterOpen(!isFilterOpen)} className={cn("h-8 rounded-xl border-[#d5e2e5] bg-white px-2.5 text-xs font-semibold text-[#36566a] lg:h-9 lg:px-3", isFilterOpen && "bg-[#e9f5f6] text-[#146079]")}><Filter className="mr-1.5 h-3.5 w-3.5" /> {tr("Filter areas")}</Button></div></div>
           {isFilterOpen && (indiaContextQuery.data ? (
             <section className="mb-4 grid gap-3 rounded-2xl border border-[#d7e4e7] bg-white p-4 shadow-[0_12px_30px_rgba(28,55,70,0.05)] md:grid-cols-[1.2fr_1fr_1fr_auto]">
               <div>
@@ -1125,7 +1334,7 @@ export default function Home() {
           <section data-diva-workspace={workspace} className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_338px]">
             <div className="relative min-w-0 overflow-hidden rounded-2xl border border-[#dbe6e9] bg-white shadow-[0_18px_40px_rgba(22,55,70,0.09)]">
               <div className="absolute left-3 right-3 top-3 z-30 max-w-[420px]"><IndiaLocationSearch onSelect={location => { setIndiaLocation(location); setLocationNotice(null); window.history.replaceState(null, "", buildIndiaLocationSearch(location, workspace)); }} /></div>
-              <DivaMap data={divaMapData} selectedId={selectedId} onSelect={selectArea} layers={layers} opacity={opacity} baseStyle={baseStyle} className={workspace === "dashboard" ? "h-[500px] sm:h-[590px]" : "h-[410px] sm:h-[470px]"} />
+              <DivaMap data={divaMapData} selectedId={selectedId} onSelect={selectArea} layers={layers} opacity={opacity} baseStyle={baseStyle} className={workspace === "dashboard" ? "h-[280px] sm:h-[500px] lg:h-[590px]" : "h-[250px] sm:h-[410px] lg:h-[470px]"} />
               <div className="absolute left-3 top-16 z-20 flex flex-col gap-2"><Button variant="outline" size="sm" onClick={() => setIsLayerOpen(!isLayerOpen)} className="h-9 rounded-xl border-white/90 bg-white/95 px-3 text-xs font-semibold text-[#2e5367] shadow-md backdrop-blur"><Layers3 className="mr-1.5 h-3.5 w-3.5 text-[#1e7890]" /> Layers <ChevronDown className={cn("ml-1 h-3.5 w-3.5 transition-transform", isLayerOpen && "rotate-180")} /></Button>{isLayerOpen && <div className="max-h-[440px] w-[268px] overflow-y-auto rounded-xl border border-white/90 bg-white/95 p-3 shadow-xl backdrop-blur"><div className="flex items-center justify-between pb-2 border-b border-[#e7edef]"><p className="text-xs font-bold text-[#284b60]">Map layers</p><span className="rounded bg-[#e9f5f7] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#1d7084]">{indiaLocation.id === "india-overview" ? "India overview" : "India context"}</span></div><IndiaOverviewLayerControls layers={layers} onChange={(id, checked) => setLayers(current => ({ ...current, [id]: checked }))} /><div className="mt-3 border-t border-[#e7edef] pt-3"><p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#87959d]">Base style</p><div className="grid grid-cols-2 gap-1 rounded-lg bg-[#edf4f5] p-1"><button onClick={() => setBaseStyle("muted")} className={cn("rounded-md px-2 py-1 text-[10px] font-semibold", baseStyle === "muted" ? "bg-white text-[#1c6f85] shadow-sm" : "text-[#72848f]")}>Muted</button><button onClick={() => setBaseStyle("terrain")} className={cn("rounded-md px-2 py-1 text-[10px] font-semibold", baseStyle === "terrain" ? "bg-white text-[#1c6f85] shadow-sm" : "text-[#72848f]")}>Terrain</button></div><div className="mb-2 mt-3 flex items-center justify-between text-[10px] font-medium text-[#657883]"><span>Overlay opacity</span><span>{Math.round(opacity * 100)}%</span></div><Slider value={[opacity * 100]} min={25} max={100} step={5} onValueChange={values => setOpacity((values[0] ?? 90) / 100)} aria-label="Map overlay opacity" /></div></div>}</div>
               <div className="absolute bottom-3 left-3 z-10 hidden rounded-xl border border-white/90 bg-white/95 p-2.5 shadow-lg backdrop-blur sm:block"><p className="text-[9px] font-bold tracking-[0.1em] text-[#5f737e]">{layers.redZones ? "PS191 AREA CLASSIFICATION" : "ACTIVE LEGEND"}</p>{layers.redZones ? <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-[10px] font-medium text-[#5c6e78]"><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#c62828]" /> RED (Critical)</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#e65100]" /> ORANGE (Attention required)</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#2e7d32]" /> GREEN (Lower assessed concern)</span><span className="inline-flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full border border-[#8da2ac] bg-transparent" /> UNAVAILABLE</span>{layers.facilities && <span className="inline-flex items-center gap-1 border-l border-[#d0dbe0] pl-2"><i className="h-2.5 w-2.5 rounded-full bg-[#15803d]" /> Facilities (OSM)</span>}</div> : <div className="mt-1.5 flex items-center gap-2.5 text-[10px] font-medium text-[#5c6e78]"><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#31825d]" /> Low</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#d3a52d]" /> Moderate</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#e66e2d]" /> High</span><span className="inline-flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-[#bd3034]" /> Critical</span></div>}</div>
             </div>
@@ -1218,7 +1427,7 @@ export default function Home() {
               </Button>
             </div>
           )}
-          {workspace === "dashboard" && <section className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">{canonicalDecision ? (
+          {workspace === "dashboard" && <section className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">{canonicalDecision ? (
             <>
               <MetricCard
                 label={tr("Hazard classification")}
@@ -1489,5 +1698,12 @@ export default function Home() {
         </div>
       </div>
     )}
+    <MobileBottomNav
+      activeWorkspace={workspace}
+      notificationsCount={effectiveNotificationsFeed?.alerts.length ?? 0}
+      tone="light"
+      onSelectWorkspace={selectWorkspace}
+      onOpenMore={() => setIsMobileNavOpen(true)}
+    />
   </div>;
 }
